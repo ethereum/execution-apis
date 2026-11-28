@@ -111,7 +111,7 @@
             $ref: '#/components/schemas/uint'
         baseFeePerBlobGas:
           title: baseFeePerBlobGasArray
-          description: An array of block base fees per blob gas. This includes the next block after the newest of the returned range, because this value can be derived from the newest block. The entry of the next block uses the blob parameters in force at the timestamp of the newest block. Zeroes are returned for pre-EIP-4844 blocks.
+          description: An array of block base fees per blob gas. This includes the next block after the newest of the returned range, because this value can be derived from the newest block. The entry of the next block uses the blob parameters in force at the timestamp of the newest block. When the blob parameters change at that next block, this entry can differ from the base fee per blob gas the block has. Zeroes are returned for pre-EIP-4844 blocks.
           type: array
           items:
             $ref: '#/components/schemas/uint'
