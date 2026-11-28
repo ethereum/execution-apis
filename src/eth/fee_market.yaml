@@ -32,8 +32,10 @@
     The next block is the child of the latest block. Its excess blob gas and
     its base fee per blob gas use the blob parameters in force at the
     timestamp of the latest block, also when a fork activates before the next
-    block. The result equals the last entry of `baseFeePerBlobGas` in the
-    result of `eth_feeHistory` with `newestBlock` set to `latest`.
+    block. When the blob parameters change at the next block, the result can
+    differ from the base fee per blob gas that block will have. The result
+    equals the last entry of `baseFeePerBlobGas` in the result of
+    `eth_feeHistory` with `newestBlock` set to `latest`.
   params: []
   result:
     name: Blob gas base fee
