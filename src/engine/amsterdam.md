@@ -277,8 +277,10 @@ For the following methods:
 
 - [`engine_newPayloadV4`](./prague.md#engine_newpayloadv4)
 - [`engine_getPayloadV5`](./osaka.md#engine_getpayloadv5)
-- [`engine_forkchoiceUpdatedV3`](./cancun.md#engine_forkchoiceupdatedv3)
 
 a validation **MUST** be added:
 
 1. Client software **MUST** return `-38005: Unsupported fork` error if the `timestamp` of payload is greater than or equal to the Amsterdam activation timestamp.
+
+For the [`engine_forkchoiceUpdatedV3`](./cancun.md#engine_forkchoiceupdatedv3) the following modification **MUST** be made:
+1. Return `-38005: Unsupported fork` if `payloadAttributes.timestamp` is greater than or equal to the Amsterdam activation timestamp.
