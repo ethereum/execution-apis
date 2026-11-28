@@ -245,12 +245,12 @@ GenericCallTransaction:
       title: to address
       $ref: '#/components/schemas/address'
       description: |-
-        Default: 0x0
+        Default: null
     from:
       title: from address
       $ref: '#/components/schemas/address'
       description: |-
-        Default: null
+        Default: 0x0
     gas:
       title: gas limit
       description: |-
