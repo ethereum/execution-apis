@@ -246,6 +246,8 @@ This method follows the same specification as [`engine_newPayloadV6`](#engine_ne
 
 4. Client software **MUST** validate `dependencyProof` against the block validity rules of EIP-8141 and return `INVALID` if any dependency of the payload is not satisfied by its witness.
 
+5. A `dependencyProof` that differs from the one the block was built with fails the `blockHash` validation, because `dependency_proof_hash` is derived from it. Client software **MUST** treat this as any other `blockHash` mismatch and return `{status: INVALID, latestValidHash: null, validationError: errorMessage | null}`; it cannot be told apart from other header mismatches.
+
 ### engine_getPayloadV7
 
 This method is updated to return the new `ExecutionPayloadV5` structure.
