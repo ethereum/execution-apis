@@ -7,12 +7,12 @@ Unlike `eth_call`, `eth_simulateV1`'s calls are conducted inside blocks. We don'
 | parameter name | default value |
 -----------------|-----------------------
 | prevRandao | `0x0000000000000000000000000000000000000000000000000000000000000000` |
-| feeRecipient | `0x0000000000000000000000000000000000000000` |
+| feeRecipient | The previous block's fee recipient. For the first simulated block, the fee recipient of the base block defined as the second parameter in the call |
 | mixHash | `0x0000000000000000000000000000000000000000000000000000000000000000` |
 | nonce | `0x0` |
-| extraData | `0x0000000000000000000000000000000000000000000000000000000000000000` |
+| extraData | `0x` (empty) |
 | difficulty | Before the merge, the same as the base block defined as the second parameter in the call. After the merge, `0` |
-| gasLimit | The same as the base block defined as the second parameter in the call |
+| gasLimit | The previous block's gas limit. For the first simulated block, the gas limit of the base block defined as the second parameter in the call |
 | hash | Calculated normally |
 | parentHash | Previous blocks hash |
 | timestamp | The timestamp of previous block + `network block time` (12s on Ethereum Mainnet) |
@@ -95,6 +95,8 @@ The default values of blocks and transactions can be overridden. For Transaction
 All the other fields are computed automatically (e.g. `stateRoot` and `gasUsed`) or kept as their default values (e.g. `uncles` or `withdrawals`). When overriding `number` and `time` variables for blocks, we automatically check that the block numbers and time fields are strictly increasing (we don't allow decreasing, or duplicated block numbers or times). If the block number is increased more than `1` compared to the previous block, new empty blocks are generated in between.
 
 A client rejects a key in `blockOverrides` or in a `stateOverrides` account object that it does not support, with error code `-32602`. A client can treat a key that differs from a spec key only in case, such as `Code`, as the spec key. It then applies the key, and rejects two keys that differ only in case and name the same spec key, with error code `-32602`. A client can support other keys that the spec does not define. After the merge, a simulated block always has difficulty `0`, and a client rejects a `difficulty` override for such a block with error code `-32602`.
+
+Account state changes in `stateOverrides` (`nonce`, `balance`, `code`, `state`, `stateDiff`) are written to the simulation state and persist into subsequent blocks unless overridden or modified again. By contrast, each simulated block initializes its active precompile set from the fork rules for that block before applying that block's `stateOverrides`. Precompile overrides (`movePrecompileToAddress`, and replacing a precompile with `code`) are therefore scoped to the block in which they are specified: in later blocks that do not override that address again, calls to a precompile address execute the precompile again, and a moved precompile is no longer active at its destination address, even though any `code` written to an account remains in the state trie. Likewise, in a later block that does not override that address again, an EIP-7702 delegation to that precompile address runs empty code, although the code stays in the state.
 
 An interesting note here is that an user can specify block numbers and times of some blocks, but not for others. When block numbers of times are left unspecified, the default values will be used. After the blocks have been constructed, and default values are calculated, the blocks are checked that their block numbers and times are still valid.
 
@@ -201,6 +203,8 @@ The `traceTransfers` logs are not part of the calculation for logs bloom filter.
 
 ### Log index
 The `logIndex` of a log is its position among all logs that the calls of the same block return, starting at `0`. A log is not returned, and does not use an index, when the call that emitted it failed or reverted, or when the inner call frame that emitted it reverted. The `traceTransfers` logs are numbered together with the other logs, in execution order. Without `traceTransfers` logs, this is the numbering that receipts use.
+
+Calls are not signed, so two calls can have the same transaction hash, in one block or in different blocks. The receipt of each call, and the `logs` of its call result, contain only the logs of that call.
 
 ### EIP-7708
 After Amsterdam the protocol emits a transfer log for every non-zero ETH transfer (EIP-7708). The log has the same topics and data as the `traceTransfers` log, but the emitting address is `0xfffffffffffffffffffffffffffffffffffffffe`. In blocks where EIP-7708 is active, `traceTransfers` adds no logs from `0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee`, and the flag has no effect. Blocks before Amsterdam in the same simulation still get the `0xeeee...` logs. A consumer that wants all ETH transfers filters on the `Transfer(address,address,uint256)` topic and accepts both emitting addresses.

@@ -117,6 +117,7 @@ var AllMethods = []MethodTests{
 	DebugTraceTransaction,
 	DebugTraceBlockByNumber,
 	DebugTraceBlockByHash,
+	DebugTraceCall,
 	EthBaseFee,
 	EthBlobBaseFee,
 	EthConfig,
@@ -5680,6 +5681,28 @@ var EthSimulateV1 = MethodTests{
 			},
 		},
 		{
+			Name: "ethSimulate-receipts-equal-hash",
+			About: `two calls in one block that differ only in the sender have the same transaction hash. The receipt of each
+call, and the logs of its call result, hold only the logs of that call. The second request changes the gas limit of
+the second call, so the hashes differ, and gives the same receiptsRoot and logsBloom.`,
+			Run: func(ctx context.Context, t *T) error {
+				return simulateReceiptsEqualHash(ctx, t, func(first, last TransactionArgs) []CallBatch {
+					return []CallBatch{{Calls: []TransactionArgs{first, last}}}
+				})
+			},
+		},
+		{
+			Name: "ethSimulate-receipts-equal-hash-two-blocks",
+			About: `two calls in two blocks that differ only in the sender have the same transaction hash. The receipt of each
+call, and the logs of its call result, hold only the logs of that call. The second request changes the gas limit of
+the second call, so the hashes differ, and gives the same receiptsRoot and logsBloom in each block.`,
+			Run: func(ctx context.Context, t *T) error {
+				return simulateReceiptsEqualHash(ctx, t, func(first, last TransactionArgs) []CallBatch {
+					return []CallBatch{{Calls: []TransactionArgs{first}}, {Calls: []TransactionArgs{last}}}
+				})
+			},
+		},
+		{
 			Name:  "ethSimulate-logs",
 			About: "simulates calls with logs",
 			Run: func(ctx context.Context, t *T) error {
@@ -6689,7 +6712,7 @@ tell this rule from "the last entry wins"; eth_call/call-move-two-precompiles-to
 					BlockStateCalls: []CallBatch{{
 						BlockOverrides: &BlockOverrides{
 							Number:        (*hexutil.Big)(big.NewInt(latestBlockNumber + 10)),
-							Time:          getUint64Ptr(latestBlockTime + 10),
+							Time:          getUint64Ptr(latestBlockTime + 121),
 							GasLimit:      getUint64Ptr(1004),
 							FeeRecipient:  &feeRecipient,
 							PrevRandao:    &randDao,
@@ -7497,19 +7520,19 @@ tell this rule from "the last entry wins"; eth_call/call-move-two-precompiles-to
 						{
 							BlockOverrides: &BlockOverrides{
 								Number: (*hexutil.Big)(big.NewInt(latestBlockNumber + 5)),
-								Time:   getUint64Ptr(latestBlockTime + 10),
+								Time:   getUint64Ptr(latestBlockTime + 61),
 							},
 						},
 						{
 							BlockOverrides: &BlockOverrides{
 								Number: (*hexutil.Big)(big.NewInt(latestBlockNumber + 10)),
-								Time:   getUint64Ptr(latestBlockTime + 20),
+								Time:   getUint64Ptr(latestBlockTime + 122),
 							},
 						},
 						{
 							BlockOverrides: &BlockOverrides{
 								Number: (*hexutil.Big)(big.NewInt(latestBlockNumber + 20)),
-								Time:   getUint64Ptr(latestBlockTime + 30),
+								Time:   getUint64Ptr(latestBlockTime + 243),
 							},
 						},
 					},
@@ -7555,9 +7578,9 @@ tell this rule from "the last entry wins"; eth_call/call-move-two-precompiles-to
 			Name:  "ethSimulate-block-override-reflected-in-contract",
 			About: "Checks that block overrides are true in contract",
 			Run: func(ctx context.Context, t *T) error {
-				prevRandDao1 := common.BytesToHash(*hex2Bytes("123"))
+				prevRandDao1 := common.BytesToHash(*hex2Bytes("0123"))
 				prevRandDao2 := common.BytesToHash(*hex2Bytes("1234"))
-				prevRandDao3 := common.BytesToHash(*hex2Bytes("12345"))
+				prevRandDao3 := common.BytesToHash(*hex2Bytes("012345"))
 				latestBlockTime := hexutil.Uint64(t.chain.Head().Time())
 				latestBlockNumber := t.chain.Head().Number().Int64()
 				params := ethSimulateOpts{
@@ -7570,7 +7593,7 @@ tell this rule from "the last entry wins"; eth_call/call-move-two-precompiles-to
 							},
 							BlockOverrides: &BlockOverrides{
 								Number:        (*hexutil.Big)(big.NewInt(latestBlockNumber + 5)),
-								Time:          getUint64Ptr(latestBlockTime + 10),
+								Time:          getUint64Ptr(latestBlockTime + 61),
 								GasLimit:      getUint64Ptr(190000),
 								FeeRecipient:  &common.Address{0xc0},
 								PrevRandao:    &prevRandDao1,
@@ -7587,7 +7610,7 @@ tell this rule from "the last entry wins"; eth_call/call-move-two-precompiles-to
 						{
 							BlockOverrides: &BlockOverrides{
 								Number:        (*hexutil.Big)(big.NewInt(latestBlockNumber + 10)),
-								Time:          getUint64Ptr(latestBlockTime + 10),
+								Time:          getUint64Ptr(latestBlockTime + 122),
 								GasLimit:      getUint64Ptr(300000),
 								FeeRecipient:  &common.Address{0xc1},
 								PrevRandao:    &prevRandDao2,
@@ -7604,7 +7627,7 @@ tell this rule from "the last entry wins"; eth_call/call-move-two-precompiles-to
 						{
 							BlockOverrides: &BlockOverrides{
 								Number:        (*hexutil.Big)(big.NewInt(latestBlockNumber + 15)),
-								Time:          getUint64Ptr(latestBlockTime + 20),
+								Time:          getUint64Ptr(latestBlockTime + 183),
 								GasLimit:      getUint64Ptr(190002),
 								FeeRecipient:  &common.Address{0xc2},
 								PrevRandao:    &prevRandDao3,
@@ -8363,6 +8386,102 @@ tell this rule from "the last entry wins"; eth_call/call-move-two-precompiles-to
 			},
 		},
 		{
+			Name:  "ethSimulate-precompile-override-block-scope",
+			About: "precompile overrides (code and movePrecompileToAddress) apply only to the block in which they are specified, while account code overrides on ordinary addresses persist into later blocks",
+			Run: func(ctx context.Context, t *T) error {
+				identityAddress := common.BytesToAddress(*hex2Bytes("0000000000000000000000000000000000000004"))
+				identityMovedToAddress := common.BytesToAddress(*hex2Bytes("0000000000000000000000000000000000123456"))
+				ordinaryAddress := common.Address{0xc2}
+				// PUSH1 0x2a PUSH1 0 MSTORE PUSH1 0x20 PUSH1 0 RETURN
+				return42Code := hex2Bytes("602a60005260206000f3")
+				want42 := common.LeftPadBytes([]byte{0x2a}, 32)
+				wantEcho := common.Hex2Bytes("1234")
+
+				params := ethSimulateOpts{
+					BlockStateCalls: []CallBatch{
+						{
+							StateOverrides: &StateOverride{
+								identityAddress: OverrideAccount{
+									Code:                    return42Code,
+									MovePrecompileToAddress: &identityMovedToAddress,
+								},
+								ordinaryAddress: OverrideAccount{
+									Code: return42Code,
+								},
+							},
+							Calls: []TransactionArgs{
+								{
+									From:  &common.Address{0xc0},
+									To:    &identityAddress,
+									Input: hex2Bytes("1234"),
+								},
+								{
+									From:  &common.Address{0xc0},
+									To:    &identityMovedToAddress,
+									Input: hex2Bytes("1234"),
+								},
+								{
+									From:  &common.Address{0xc0},
+									To:    &ordinaryAddress,
+									Input: hex2Bytes("1234"),
+								},
+							},
+						},
+						{
+							Calls: []TransactionArgs{
+								{
+									From:  &common.Address{0xc0},
+									To:    &identityAddress,
+									Input: hex2Bytes("1234"),
+								},
+								{
+									From:  &common.Address{0xc0},
+									To:    &identityMovedToAddress,
+									Input: hex2Bytes("1234"),
+								},
+								{
+									From:  &common.Address{0xc0},
+									To:    &ordinaryAddress,
+									Input: hex2Bytes("1234"),
+								},
+							},
+						},
+					},
+				}
+				res := make([]blockResult, 0)
+				if err := t.rpc.Call(&res, "eth_simulateV1", params, "latest"); err != nil {
+					return err
+				}
+				if len(res) != 2 {
+					return fmt.Errorf("unexpected number of block results (have: %d, want: 2)", len(res))
+				}
+				if len(res[0].Calls) != 3 || len(res[1].Calls) != 3 {
+					return fmt.Errorf("unexpected number of call results (block 0: %d, block 1: %d, want: 3)", len(res[0].Calls), len(res[1].Calls))
+				}
+				// Block 1: 0x04 runs overridden code (0x2a), 0x123456 runs moved identity (0x1234), 0xc2 runs overridden code (0x2a).
+				if !bytes.Equal(res[0].Calls[0].ReturnData, want42) {
+					return fmt.Errorf("block 0 call 0 (0x04): unexpected return data (have: %x, want: %x)", res[0].Calls[0].ReturnData, want42)
+				}
+				if !bytes.Equal(res[0].Calls[1].ReturnData, wantEcho) {
+					return fmt.Errorf("block 0 call 1 (moved identity): unexpected return data (have: %x, want: %x)", res[0].Calls[1].ReturnData, wantEcho)
+				}
+				if !bytes.Equal(res[0].Calls[2].ReturnData, want42) {
+					return fmt.Errorf("block 0 call 2 (ordinary): unexpected return data (have: %x, want: %x)", res[0].Calls[2].ReturnData, want42)
+				}
+				// Block 2: precompile table resets, so 0x04 runs identity again (0x1234), 0x123456 has no precompile (empty return), while 0xc2 keeps its code override (0x2a).
+				if !bytes.Equal(res[1].Calls[0].ReturnData, wantEcho) {
+					return fmt.Errorf("block 1 call 0 (0x04 restored): unexpected return data (have: %x, want: %x)", res[1].Calls[0].ReturnData, wantEcho)
+				}
+				if len(res[1].Calls[1].ReturnData) != 0 {
+					return fmt.Errorf("block 1 call 1 (moved destination cleared): unexpected return data (have: %x, want empty)", res[1].Calls[1].ReturnData)
+				}
+				if !bytes.Equal(res[1].Calls[2].ReturnData, want42) {
+					return fmt.Errorf("block 1 call 2 (ordinary persists): unexpected return data (have: %x, want: %x)", res[1].Calls[2].ReturnData, want42)
+				}
+				return nil
+			},
+		},
+		{
 			Name:  "ethSimulate-use-as-many-features-as-possible",
 			About: "try using all eth simulates features at once",
 			Run: func(ctx context.Context, t *T) error {
@@ -9032,6 +9151,70 @@ func simulateFreshAuthorityAuth(t *T) (common.Address, types.SetCodeAuthorizatio
 		Address: common.Address{0xc1},
 	})
 	return authority, auth, err
+}
+
+// simulateReceiptsEqualHash simulates two calls to a contract that logs its caller, from
+// 0xc0 and from 0xc2, in the blocks that batches returns. It sends the request twice: with
+// equal gas limits, so the two transaction hashes are equal, and with a different gas limit
+// in the last call. Both responses must have the same receipts.
+func simulateReceiptsEqualHash(ctx context.Context, t *T, batches func(first, last TransactionArgs) []CallBatch) error {
+	type result struct {
+		ReceiptsRoot common.Hash    `json:"receiptsRoot"`
+		LogsBloom    types.Bloom    `json:"logsBloom"`
+		GasUsed      hexutil.Uint64 `json:"gasUsed"`
+		Transactions []common.Hash  `json:"transactions"`
+		Calls        []callResult   `json:"calls"`
+	}
+	run := func(lastGas hexutil.Uint64) ([]result, error) {
+		var (
+			gas     = hexutil.Uint64(100000)
+			emitter = common.Address{0xc1}
+			first   = TransactionArgs{From: &common.Address{0xc0}, To: &emitter, Gas: &gas}
+			last    = TransactionArgs{From: &common.Address{0xc2}, To: &emitter, Gas: &lastGas}
+			blocks  = batches(first, last)
+			res     []result
+		)
+		blocks[0].StateOverrides = &StateOverride{
+			// CALLER PUSH0 PUSH0 LOG1 STOP
+			emitter: OverrideAccount{Code: hex2Bytes("335f5fa100")},
+		}
+		err := t.rpc.CallContext(ctx, &res, "eth_simulateV1", ethSimulateOpts{BlockStateCalls: blocks}, "latest")
+		return res, err
+	}
+	equal, err := run(100000)
+	if err != nil {
+		return err
+	}
+	control, err := run(100001)
+	if err != nil {
+		return err
+	}
+	if len(equal) != len(control) {
+		return fmt.Errorf("unexpected number of results (have: %d, want: %d)", len(equal), len(control))
+	}
+	var equalHashes, controlHashes []common.Hash
+	for i := range equal {
+		for j, call := range equal[i].Calls {
+			if call.Status != 1 || len(call.Logs) != 1 {
+				return fmt.Errorf("block %d call %d: unexpected result (status: %d, logs: %d)", i, j, call.Status, len(call.Logs))
+			}
+		}
+		equalHashes = append(equalHashes, equal[i].Transactions...)
+		controlHashes = append(controlHashes, control[i].Transactions...)
+		if equal[i].ReceiptsRoot != control[i].ReceiptsRoot {
+			return fmt.Errorf("block %d: receiptsRoot differs from the control (have: %s, want: %s)", i, equal[i].ReceiptsRoot, control[i].ReceiptsRoot)
+		}
+		if equal[i].LogsBloom != control[i].LogsBloom || equal[i].GasUsed != control[i].GasUsed {
+			return fmt.Errorf("block %d: logsBloom or gasUsed differs from the control", i)
+		}
+	}
+	if len(equalHashes) != 2 || equalHashes[0] != equalHashes[1] {
+		return fmt.Errorf("expected two equal transaction hashes, have %v", equalHashes)
+	}
+	if len(controlHashes) != 2 || controlHashes[0] == controlHashes[1] {
+		return fmt.Errorf("expected two different transaction hashes in the control, have %v", controlHashes)
+	}
+	return nil
 }
 
 // returnWordCode is runtime code that returns the given value as a 32-byte word:
