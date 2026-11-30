@@ -424,3 +424,16 @@ BlobsBundleV2:
       type: array
       items:
         $ref: '#/components/schemas/bytes'
+OmissionClaimV1:
+  title: Omission claim object V1
+  type: object
+  required:
+    - transactionHash
+    - evaluationIndex
+  properties:
+    transactionHash:
+      title: Hash of the inclusion list transaction whose omission is claimed
+      $ref: '#/components/schemas/hash32'
+    evaluationIndex:
+      title: Index in the execution payload at which the omission is evaluated
+      $ref: '#/components/schemas/uint64'
