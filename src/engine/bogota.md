@@ -150,9 +150,9 @@ This structure has the syntax of [`ExecutionPayloadV4`](./amsterdam.md#execution
 - `excessBlobGas`: `QUANTITY`, 64 Bits
 - `blockAccessList`: `DATA` - RLP-encoded block access list as defined in [EIP-7928](https://eips.ethereum.org/EIPS/eip-7928)
 - `slotNumber`: `QUANTITY`, 64 Bits
-- `dependencyProof`: `DATA` - the dependency proof as defined in [EIP-8288](https://eips.ethereum.org/EIPS/eip-8288), at most `MAX_DEPENDENCY_PROOF_BYTES` bytes, `"0x"` if the payload has no dependencies
+- `dependencyProof`: `DATA` - the dependency proof as defined in [EIP-8288](https://eips.ethereum.org/EIPS/eip-8288), at most `MAX_DEPENDENCY_PROOF_BYTES` bytes, `"0x"` if the payload strips no proof frames
 
-The dependency proof is part of neither the block header nor the block body. The header fields `dependency_proof_hash` and `block_deps_hash` of EIP-8288 are not sent. Client software derives `dependency_proof_hash` as `keccak256(dependencyProof)` and `block_deps_hash` as `get_deps_hash(dependencies(block))` from `transactions`, and includes both when it computes `blockHash`. A `dependencyProof` that does not match the header the block was built with therefore makes `blockHash` mismatch.
+The dependency proof is part of neither the block header nor the block body. The header fields `dependency_proof_hash` and `block_deps_hash` of EIP-8288 are not sent. Client software derives `dependency_proof_hash` as `keccak256(dependencyProof)` and `block_deps_hash` as `get_deps_hash(block_dependencies(block))` from `transactions`, and includes both when it computes `blockHash`. A `dependencyProof` that does not match the header the block was built with therefore makes `blockHash` mismatch.
 
 ### ExecutionPayloadBodyV3
 
@@ -180,9 +180,9 @@ This routine follows the same specification as [Payload building](./paris.md#pay
 
 Client software evaluates each [`InclusionListV1`](#inclusionlistv1) independently under the fork at the payload's `timestamp`, which fixes the static validity rules and the `AGGREGATED_VK`.
 
-1. `recursiveStark` verifies if `starkProof` is nonempty, `proofDeps` is sorted in ascending byte order without duplicates, every scheme in `proofDeps` is in `ENABLED_SCHEMES`, and `starkProof` verifies against `get_deps_hash(proofDeps)` under the `AGGREGATED_VK`, as defined in EIP-8288.
+1. `recursiveStark` verifies if `starkProof` is nonempty, `proofDeps` is sorted in ascending byte order without duplicates, every scheme in `proofDeps` is `LEANSPHINCS_SCHEME`, and `starkProof` verifies against `get_deps_hash(proofDeps)` under the `AGGREGATED_VK`, as defined in EIP-8288.
 
-2. A transaction without a dependency verification frame is obligated. A transaction with one is obligated if it passes the static validity rules of EIP-8141 and EIP-8288, `recursiveStark` verifies, and every dependency of the transaction is in `proofDeps`.
+2. A transaction without a stripped proof frame is obligated. A transaction with one is obligated if it passes the static validity rules of EIP-8141 and EIP-8288, `recursiveStark` verifies, and the dependency of each of its stripped frames is in `proofDeps`.
 
 3. The inclusion list constraints of EIP-7805 apply to the union of the obligated transactions of all lists, assuming the dependencies of an obligated transaction are satisfied. A transaction that does not decode and a `recursiveStark` that does not verify affect only their own list, and are not an error.
 
@@ -320,7 +320,7 @@ This method follows the same specification as [`engine_newPayloadV6`](#engine_ne
 
 5. Client software **MUST** return `-32602: Invalid params` error if the `dependencyProof` field is missing. A `dependencyProof` longer than `MAX_DEPENDENCY_PROOF_BYTES` makes the payload `INVALID`; client software **SHOULD** reject it before hashing it.
 
-6. Client software **MUST** validate `dependencyProof` against the block validity rules of EIP-8288 and return `INVALID` if it is non-empty for a payload without dependencies, malformed, or does not verify against `block_deps_hash` and `AGGREGATED_VK`. Client software **MUST NOT** return `INVALID` because it could not run the verifier, and returns `SYNCING` or an error instead. Verifying the proof does not depend on executing the payload, so client software **MAY** run the two in parallel.
+6. Client software **MUST** validate `dependencyProof` against the block validity rules of EIP-8288 and return `INVALID` if it is non-empty for a payload that strips no proof frames, malformed, or does not verify against `block_deps_hash` and `AGGREGATED_VK`. Client software **MUST NOT** return `INVALID` because it could not run the verifier, and returns `SYNCING` or an error instead. Verifying the proof does not depend on executing the payload, so client software **MAY** run the two in parallel.
 
 ### engine_getInclusionListV2
 
@@ -343,9 +343,9 @@ This method follows the same specification as [`engine_getInclusionListV1`](#eng
 
 2. Consensus layer client software **MUST** use this method for an inclusion list that constrains a payload within the time frame of the EIP-8288 fork, including the list built in the slot before the fork activates, and [`engine_getInclusionListV1`](#engine_getinclusionlistv1) for a list that constrains an earlier payload. Client software computes `recursiveStark` under the EIP-8288 fork in both cases, so a list built before activation carries a proof that verifies for the first payload of the fork.
 
-3. `recursiveStark` **MUST** be an empty proof, `starkProof` of `"0x"` and `proofDeps` of `[]`, or a proof that verifies, as defined in [Inclusion list proof obligations](#inclusion-list-proof-obligations) under the fork of the payload the list constrains, and whose `proofDeps` contain the dependencies of every transaction in `transactions`.
+3. `recursiveStark` **MUST** be an empty proof, `starkProof` of `"0x"` and `proofDeps` of `[]`, or a proof that verifies, as defined in [Inclusion list proof obligations](#inclusion-list-proof-obligations) under the fork of the payload the list constrains, and whose `proofDeps` contain the dependencies of the stripped frames of every transaction in `transactions`.
 
-4. Client software **MAY** reuse a proof it holds, such as a verified mempool wrapper proof, whose `proofDeps` also contain dependencies of no transaction in `transactions`. Client software **SHOULD NOT** delay the response beyond the timeout to produce a proof, and **SHOULD** leave out a transaction with a dependency verification frame that `recursiveStark` does not cover, as it is not obligated.
+4. Client software **MAY** reuse a proof it holds, such as a verified mempool wrapper proof, whose `proofDeps` also contain dependencies of no transaction in `transactions`. Client software **SHOULD NOT** delay the response beyond the timeout to produce a proof, and **SHOULD** leave out a transaction with a stripped frame that `recursiveStark` does not cover, as it is not obligated.
 
 ### engine_forkchoiceUpdatedV6
 
