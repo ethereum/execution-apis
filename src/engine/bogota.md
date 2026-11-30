@@ -13,7 +13,7 @@ This specification is based on and extends [Engine API - Amsterdam](./amsterdam.
 - [Structures](#structures)
   - [PayloadAttributesV5](#payloadattributesv5)
   - [PayloadStatusV2](#payloadstatusv2)
-  - [InclusionListExemptionV1](#inclusionlistexemptionv1)
+  - [OmissionClaimV1](#omissionclaimv1)
 - [Routines](#routines)
   - [Payload building](#payload-building)
 - [Methods](#methods)
@@ -43,10 +43,10 @@ This specification is based on and extends [Engine API - Amsterdam](./amsterdam.
 | Name                                            | Value                     |
 | ----------------------------------------------- | ------------------------- |
 | `INCLUSION_LIST_COMMITTEE_SIZE`                 | `uint64(16) = 2**4`       |
-| `MAX_INCLUSION_LIST_EXEMPTIONS`                 | `uint64(4096) = 2**12`    |
+| `MAX_OMISSION_CLAIMS`                           | `uint64(4096) = 2**12`    |
 | `MAX_TRANSACTIONS_BYTES_PER_INCLUSION_LIST`     | `uint64(8192) = 2**13`    |
-| `MAX_VERIFY_GAS_PER_INCLUSION_LIST`             | `uint64(1048576) = 2**20` |
-| `MAX_VERIFY_GAS_PER_INCLUSION_LIST_TRANSACTION` | `uint64(262144) = 2**18`  |
+| `MAX_VERIFY_GAS_PER_IL`                         | `uint64(1048576) = 2**20` |
+| `MAX_VERIFY_GAS_PER_TX`                         | `uint64(262144) = 2**18`  |
 
 ## Structures
 
@@ -72,14 +72,14 @@ This structure has the syntax of `PayloadStatusV1` and appends a single field: `
 - `validationError`: `String|null` - a message providing additional details on the validation error if the payload is classified as `INVALID`.
 - `inclusionListSatisfied`: `BOOLEAN|null` - whether the payload satisfied the inclusion list constraints if it is deemed `VALID`; `null` otherwise.
 
-### InclusionListExemptionV1
+### OmissionClaimV1
 
-This structure represents an inclusion list exemption. The fields are encoded as follows:
+This structure represents an omission claim. The fields are encoded as follows:
 
-- `transactionHash`: `DATA`, 32 Bytes - the hash of the inclusion list transaction that is exempted
-- `transactionIndex`: `QUANTITY`, 64 Bits - the index in `executionPayload.transactions` at which the transaction is evaluated
+- `transactionHash`: `DATA`, 32 Bytes - the hash of the inclusion list transaction whose omission is claimed
+- `evaluationIndex`: `QUANTITY`, 64 Bits - the index in `executionPayload.transactions` at which the omission is evaluated
 
-*Note*: A `transactionIndex` value of `0` refers to the state before the first transaction, while a value of `len(executionPayload.transactions)` refers to the state after the last transaction.
+*Note*: An `evaluationIndex` value of `0` refers to the state before the first transaction, while a value of `len(executionPayload.transactions)` refers to the state after the last transaction.
 
 ## Routines
 
@@ -87,16 +87,16 @@ This structure represents an inclusion list exemption. The fields are encoded as
 
 This routine follows the same specification as [Payload building](./paris.md#payload-building) with the following changes to the processing flow:
 
-1. Client software **MUST** take `inclusionLists` into account during the payload build process. The built `ExecutionPayload` **MUST** satisfy the inclusion list constraints as defined in [EIP-7805](https://eips.ethereum.org/EIPS/eip-7805) with respect to `inclusionLists` when evaluated with the `inclusionListExemptions` returned by [`engine_getPayloadV7`](#engine_getpayloadv7).
+1. Client software **MUST** take `inclusionLists` into account during the payload build process. The built `ExecutionPayload` **MUST** satisfy the inclusion list constraints as defined in [EIP-7805](https://eips.ethereum.org/EIPS/eip-7805) with respect to `inclusionLists` when evaluated with the `omissionClaims` returned by [`engine_getPayloadV7`](#engine_getpayloadv7).
 
-2. Client software **MUST NOT** reject a payload solely because `inclusionListTransactions` contains a malformed transaction
+2. Client software **MUST NOT** reject a payload solely because a transaction in `inclusionLists` is malformed
 (e.g., an arbitrary byte string). Such transactions must be tolerated in accordance with [EIP-7805](https://eips.ethereum.org/EIPS/eip-7805).
 
 ## Methods
 
 ### engine_newPayloadV6
 
-Method parameter list is extended with `inclusionLists` and `inclusionListExemptions`.
+Method parameter list is extended with `inclusionLists` and `omissionClaims`.
 
 #### Request
 
@@ -107,7 +107,7 @@ Method parameter list is extended with `inclusionLists` and `inclusionListExempt
   3. `parentBeaconBlockRoot`: `DATA`, 32 Bytes - Root of the parent beacon block.
   4. `executionRequests`: `Array of DATA` - List of execution layer triggered requests. Each list element is a `requests` byte array as defined by [EIP-7685](https://eips.ethereum.org/EIPS/eip-7685). The first byte of each element is the `request_type` and the remaining bytes are the `request_data`. Elements of the list **MUST** be ordered by `request_type` in ascending order. Elements with empty `request_data` **MUST** be excluded from the list.
   5. `inclusionLists`: `Array of Array of DATA` - A two-dimensional array of transaction objects, each object is a byte list (`DATA`).
-  6. `inclusionListExemptions`: `Array of InclusionListExemptionV1` - Array of [`InclusionListExemptionV1`](#inclusionlistexemptionv1) objects. The array **MUST NOT** contain more than `MAX_INCLUSION_LIST_EXEMPTIONS` elements.
+  6. `omissionClaims`: `Array of OmissionClaimV1` - Array of [`OmissionClaimV1`](#omissionclaimv1) objects. The array **MUST NOT** contain more than `MAX_OMISSION_CLAIMS` elements.
 * timeout: 6s
 
 #### Response
@@ -125,7 +125,7 @@ This method follows the same specification as [`engine_newPayloadV5`](./amsterda
 
     1. `inclusionLists` does not have exactly `INCLUSION_LIST_COMMITTEE_SIZE` elements or an element is neither `[]` nor an array of nonempty `DATA` values not exceeding `MAX_TRANSACTIONS_BYTES_PER_INCLUSION_LIST` bytes in total.
 
-    2. `inclusionListExemptions` have more than `MAX_INCLUSION_LIST_EXEMPTIONS` elements or an element does not match the [`InclusionListExemptionV1`](#inclusionlistexemptionv1) structure.
+    2. `omissionClaims` contains more than `MAX_OMISSION_CLAIMS` elements or an element does not match the [`OmissionClaimV1`](#omissionclaimv1) structure.
 
 3. Client software **MUST** set `inclusionListSatisfied` in the following way:
 
@@ -133,11 +133,11 @@ This method follows the same specification as [`engine_newPayloadV5`](./amsterda
 
     2. Otherwise, `inclusionListSatisfied` **MUST** be `null`.
 
-4. Client software **MUST** retain `inclusionLists` and `inclusionListExemptions` for a payload with `ACCEPTED` status. Client software **MAY** discard them once the payload is no longer the tip of a branch.
+4. Client software **MUST** retain `inclusionLists` and `omissionClaims` for a payload with `ACCEPTED` status. Client software **MAY** discard them once the payload is no longer the tip of a branch.
 
 ### engine_getPayloadV7
 
-The response of this method is extended with the `inclusionListExemptions` field.
+The response of this method is extended with the `omissionClaims` field.
 
 #### Request
 
@@ -153,7 +153,7 @@ The response of this method is extended with the `inclusionListExemptions` field
   - `blobsBundle`: [`BlobsBundleV2`](./osaka.md#blobsbundlev2) - Bundle with data corresponding to blob transactions included into `executionPayload`
   - `shouldOverrideBuilder` : `BOOLEAN` - Suggestion from the execution layer to use this `executionPayload` instead of an externally provided one
   - `executionRequests`: `Array of DATA` - Execution layer triggered requests obtained from the `executionPayload` transaction execution.
-  - `inclusionListExemptions`: `Array of InclusionListExemptionV1` - Inclusion list exemptions generated from the `executionPayload` and the `inclusionLists` provided to the payload build process.
+  - `omissionClaims`: `Array of OmissionClaimV1` - Omission claims generated from the `executionPayload` and the `inclusionLists` provided to the payload build process.
 * error: code and message set in case an exception happens while getting the payload.
 
 #### Specification
@@ -162,9 +162,9 @@ This method follows the same specification as [`engine_getPayloadV6`](./amsterda
 
 1. Client software **MUST** return `-38005: Unsupported fork` error if the `timestamp` of the built payload does not fall within the time frame of the Bogota fork.
 
-2. `inclusionListExemptions` **MUST NOT** have more than `MAX_INCLUSION_LIST_EXEMPTIONS` elements. Each exemption **MUST** specify the `transactionHash` of a distinct transaction that was provided in `inclusionLists` to the payload build process and is not included in `executionPayload`. Its `transactionIndex` **MUST NOT** exceed `len(executionPayload.transactions)`.
+2. `omissionClaims` **MUST NOT** have more than `MAX_OMISSION_CLAIMS` elements. Each claim **MUST** specify the `transactionHash` of a distinct transaction that was provided in `inclusionLists` to the payload build process and is not included in `executionPayload`. Its `evaluationIndex` **MUST NOT** exceed `len(executionPayload.transactions)`.
 
-4. Client software **MUST NOT** reject a payload solely because `inclusionListTransactions` contains a malformed transaction
+4. Client software **MUST NOT** reject a payload solely because a transaction in `inclusionLists` is malformed
 (e.g., an arbitrary byte string). Such transactions must be tolerated in accordance with [EIP-7805](https://eips.ethereum.org/EIPS/eip-7805).
 
 ### engine_getInclusionListV1
@@ -190,7 +190,7 @@ This method follows the same specification as [`engine_getPayloadV6`](./amsterda
 
     3. The total byte length of the transaction list **MUST NOT** exceed `MAX_TRANSACTIONS_BYTES_PER_INCLUSION_LIST`.
 
-    4. Transactions **SHOULD** fit within the VERIFY budgets of `MAX_VERIFY_GAS_PER_INCLUSION_LIST` per list and `MAX_VERIFY_GAS_PER_INCLUSION_LIST_TRANSACTION` per transaction.
+    4. Transactions **SHOULD** fit within the VERIFY budgets of `MAX_VERIFY_GAS_PER_IL` per list and `MAX_VERIFY_GAS_PER_TX` per transaction.
 
 2. The strategy for selecting transactions is implementation dependent.
 
@@ -226,7 +226,7 @@ This method follows the same specification as [`engine_forkchoiceUpdatedV4`](./a
 
     1. If the payload referenced by `forkchoiceState.headBlockHash` is deemed `VALID`, `payloadStatus.inclusionListSatisfied` **MUST** be set to whether the payload satisfied the inclusion list constraints.
 
-    2. Client software **MUST** use the retained `inclusionLists` and `inclusionListExemptions` if it validates the payload and checks whether the payload satisfies the inclusion list constraints while processing the call.
+    2. Client software **MUST** use the retained `inclusionLists` and `omissionClaims` if it validates the payload and checks whether the payload satisfies the inclusion list constraints while processing the call.
 
     3. Otherwise, `payloadStatus.inclusionListSatisfied` **MUST** be `null`.
 
