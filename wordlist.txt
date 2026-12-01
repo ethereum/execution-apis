@@ -133,3 +133,4 @@ yaml
 yParity
 ZK
 ZkExecutionErrors
+verifier
