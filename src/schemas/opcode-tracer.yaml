@@ -115,8 +115,11 @@ StructLog:
     A single step in the EVM execution trace produced by the opcode (struct)
     logger. One entry is emitted per opcode executed, until the limit option
     stops capture. A step whose opcode halts its frame exceptionally also has
-    exactly one entry. structLogs MUST NOT contain any other kind of record.
+    exactly one entry. structLogs
+    MUST NOT contain any other kind of record, and an entry MUST NOT contain
+    fields that this specification does not define.
   type: object
+  additionalProperties: false
   required:
     - pc
     - op
@@ -147,7 +150,11 @@ StructLog:
       type: string
     gas:
       title: remaining gas
-      description: The amount of gas remaining before executing this opcode.
+      description: >-
+        The amount of gas remaining before executing this opcode. From the
+        Amsterdam fork (EIP-8037) this is the gas_left counter, without the
+        state-gas reservoir, which is reported separately in
+        stateGasReservoir.
       type: integer
       minimum: 0
     gasCost:
@@ -163,11 +170,53 @@ StructLog:
         entered (e.g. because the value is above the balance or the call depth
         limit is reached).
 
+        From the Amsterdam fork (EIP-8037), state gas charged by the opcode is
+        reported in stateGasCost and is excluded from gasCost, including the
+        part drawn from gas_left once the state-gas reservoir is exhausted. The
+        gas of the next step in the same frame can therefore be lower than
+        gas - gasCost, when state gas is drawn from gas_left, or higher, when a
+        state-gas refill is credited to gas_left.
+
         A step whose opcode halts its frame exceptionally MUST report 0. The
         value 0 means that the trace reports no cost for the step. The halt
         still consumes all of the frame's remaining gas. From the Amsterdam
         fork (EIP-8037), it consumes only the execution gas that is left, and
         the frame's state gas is not consumed.
+      type: integer
+      minimum: 0
+    stateGasCost:
+      title: state gas cost
+      description: >-
+        EIP-8037 (Amsterdam and later). The net state gas charged (positive)
+        or refilled (negative) by this opcode before any child frame it creates
+        is entered, whether funded from the state-gas reservoir or from
+        gas_left. Non-zero only for an SSTORE that allocates a storage slot
+        that was zero at transaction start (a charge) or clears such a slot
+        again (a refill), a value-bearing CALL to a non-existent account, a
+        CREATE or CREATE2 to a non-existent address, and a SELFDESTRUCT whose
+        balance transfer creates its beneficiary. It excludes state gas charged
+        or refilled within child frames, refills applied when a child frame
+        reverts or halts or when a call fails before its frame is entered, the
+        code-deposit charge, and pre-execution charges (EIP-2780), so the sum
+        over all steps does not in general equal the transaction's
+        stateGasUsed.
+
+        A step whose opcode halts its frame exceptionally MUST omit
+        stateGasCost. This also applies when the opcode charged part of its
+        gas, or attempted a state-gas charge, before it failed (e.g. an SSTORE
+        or a CREATE that cannot pay its state gas). From the Amsterdam fork,
+        every other step MUST include it when it is non-zero and MUST omit it
+        when it is zero. MUST be omitted before the Amsterdam fork.
+      type: integer
+    stateGasReservoir:
+      title: state-gas reservoir
+      description: >-
+        EIP-8037 (Amsterdam and later). The state-gas reservoir remaining
+        before executing this opcode. Together with gas it distinguishes state
+        gas drawn from gas_left from state gas funded by the reservoir. From
+        the Amsterdam fork it MUST be present at every step where it is
+        non-zero and MUST be omitted where it is zero. MUST be omitted before
+        the Amsterdam fork.
       type: integer
       minimum: 0
     depth:
@@ -264,7 +313,10 @@ OpcodeTransactionTrace:
     The result of tracing a single transaction using the opcode (struct) logger.
     This is the result type of debug_traceTransaction and each element's result
     field in the debug_traceBlockByNumber response when no named tracer is used.
+    The object MUST NOT contain fields that this specification does not
+    define.
   type: object
+  additionalProperties: false
   required:
     - gas
     - failed
@@ -274,6 +326,35 @@ OpcodeTransactionTrace:
     gas:
       title: gas used
       description: Total amount of gas consumed by the transaction.
+      type: integer
+      minimum: 0
+    regularGasUsed:
+      title: regular gas used (block contribution)
+      description: >-
+        EIP-8037 (Amsterdam and later). The transaction's contribution to the
+        block's execution-gas counter, with the same definition as the
+        regularGasUsed field of the callTracer's CallFrame. MUST be present
+        for Amsterdam and later transactions and MUST be omitted before the
+        Amsterdam fork.
+      type: integer
+      minimum: 0
+    stateGasUsed:
+      title: state gas used (block contribution)
+      description: >-
+        EIP-8037 (Amsterdam and later). The transaction's contribution to the
+        block's state-gas counter, with the same definition as the root-frame
+        stateGasUsed field of the callTracer's CallFrame. MUST be present for
+        Amsterdam and later transactions and MUST be omitted before the
+        Amsterdam fork.
+      type: integer
+      minimum: 0
+    gasRefund:
+      title: gas refund
+      description: >-
+        EIP-8037 (Amsterdam and later). The refund applied to the transaction
+        before the calldata floor, with the same definition as the gasRefund
+        field of the callTracer's CallFrame. MUST be present for Amsterdam and
+        later transactions and MUST be omitted before the Amsterdam fork.
       type: integer
       minimum: 0
     failed:

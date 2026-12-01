@@ -87,6 +87,7 @@ func TestTraceCompareScript(t *testing.T) {
 	panicFixture := loadInline(t, "panic", strings.Replace(panicTest, "%s", callFrameCompareScript, 1))
 	entryFixture := loadInline(t, "entry", strings.Replace(entryTest, "%s", callBlockCompareScript, 1))
 	nested := loadFixture(t, "debug_traceTransaction/calltracer-nested-calls")
+	dimensions := loadFixture(t, "debug_traceTransaction/calltracer-gas-dimensions")
 	block := loadFixture(t, "debug_traceBlockByNumber/calltracer-block-with-log")
 
 	for _, tc := range []struct {
@@ -101,6 +102,9 @@ func TestTraceCompareScript(t *testing.T) {
 		{"REVERT error text", nested, func(r map[string]any) { call(r, 1)["error"] = "reverted" }, false},
 		{"missing error", nested, func(r map[string]any) { delete(call(r, 3), "error") }, false},
 		{"Error(string) revertReason", nested, func(r map[string]any) { call(r, 1)["revertReason"] = "other" }, false},
+		{"gas dimensions error text", dimensions, func(r map[string]any) { call(r, 3)["error"] = "write protection" }, true},
+		{"missing nested stateGasReservoir", dimensions, func(r map[string]any) { delete(call(r, 0), "stateGasReservoir") }, false},
+		{"nested stateGasUsed", dimensions, func(r map[string]any) { call(r, 0)["stateGasUsed"] = "0x0" }, false},
 		{"unchanged block", block, func(map[string]any) {}, true},
 		{"txHash", block, func(r map[string]any) { entry(r, 0)["txHash"] = entry(r, 1)["txHash"] }, false},
 		{"missing entry", block, func(r map[string]any) { r["result"] = r["result"].([]any)[1:] }, false},

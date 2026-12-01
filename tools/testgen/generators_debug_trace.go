@@ -449,10 +449,12 @@ type structLogTrace struct {
 	Failed      bool          `json:"failed"`
 	ReturnValue hexutil.Bytes `json:"returnValue"`
 	StructLogs  []struct {
-		Op      string  `json:"op"`
-		GasCost uint64  `json:"gasCost"`
-		Depth   int     `json:"depth"`
-		Error   *string `json:"error"`
+		Op                string  `json:"op"`
+		GasCost           uint64  `json:"gasCost"`
+		StateGasCost      *int64  `json:"stateGasCost"`
+		StateGasReservoir *int64  `json:"stateGasReservoir"`
+		Depth             int     `json:"depth"`
+		Error             *string `json:"error"`
 	} `json:"structLogs"`
 }
 
@@ -468,7 +470,7 @@ func traceFailingSteps(ctx context.Context, t *T, hash common.Hash, wantFaults .
 
 // checkFailingSteps checks an opcode trace against the opcode tracer schema
 // rules, and it checks that the steps with an error are exactly wantFaults (as
-// "OP@depth"), each with a gasCost of 0.
+// "OP@depth"), each with a gasCost of 0 and no stateGasCost.
 func checkFailingSteps(raw json.RawMessage, wantFaults ...string) (*structLogTrace, error) {
 	var result map[string]interface{}
 	if err := json.Unmarshal(raw, &result); err != nil {
@@ -489,6 +491,9 @@ func checkFailingSteps(raw json.RawMessage, wantFaults ...string) (*structLogTra
 		faults = append(faults, fmt.Sprintf("%s@%d", log.Op, log.Depth))
 		if log.GasCost != 0 {
 			return nil, fmt.Errorf("structLogs[%d]: failing %s step has gasCost %d, want 0", i, log.Op, log.GasCost)
+		}
+		if log.StateGasCost != nil {
+			return nil, fmt.Errorf("structLogs[%d]: failing %s step has stateGasCost %d, want it omitted", i, log.Op, *log.StateGasCost)
 		}
 	}
 	if !slices.Equal(faults, wantFaults) {
@@ -663,6 +668,33 @@ var DebugTraceTransaction = MethodTests{
 					}
 				}
 				return fmt.Errorf("expected a REVERT step at depth 2")
+			},
+		},
+		{
+			Name:             "trace-state-gas-oog",
+			About:            "traces an Amsterdam transaction whose SSTORE runs out of gas on the EIP-8037 state-gas charge; the failing step has one entry with an error, a gasCost of 0 and no stateGasCost",
+			SpecOnly:         true,
+			ValidationScript: structLogCompareScript,
+			Run: func(ctx context.Context, t *T) error {
+				var hash common.Hash
+				for _, tx := range t.chain.txinfo.DynamicFeeEmit {
+					block := t.chain.GetBlock(int(tx.Block))
+					if t.chain.Config().IsAmsterdam(block.Number(), block.Time()) {
+						hash = tx.TxHash
+						break
+					}
+				}
+				if hash == (common.Hash{}) {
+					return fmt.Errorf("no emit transaction after the Amsterdam fork")
+				}
+				trace, err := traceFailingSteps(ctx, t, hash, "SSTORE@1")
+				if err != nil {
+					return err
+				}
+				if !trace.Failed {
+					return fmt.Errorf("expected a failed transaction")
+				}
+				return nil
 			},
 		},
 		{
@@ -944,6 +976,23 @@ var DebugTraceTransaction = MethodTests{
 				}
 				return nil
 			},
+		},
+		{
+			Name:             "calltracer-gas-dimensions",
+			About:            "traces an Amsterdam calltree invocation with the callTracer; the root frame MUST carry the EIP-8037 regularGasUsed, stateGasUsed and gasRefund, nested frames MUST NOT carry them, and every frame MUST carry stateGasReservoir",
+			SpecOnly:         true,
+			ValidationScript: callFrameCompareScript,
+			Run:              traceCallTracerGasDimensions,
+		},
+		{
+			Name:  "calltracer-gas-dimensions-pre-amsterdam",
+			About: "traces a transfer from before Amsterdam with the callTracer; the EIP-8037 gas fields MUST be omitted",
+			Run:   traceCallTracerNoGasDimensions,
+		},
+		{
+			Name:  "trace-gas-dimensions",
+			About: "traces an Amsterdam transfer with the opcode logger; the result MUST carry the EIP-8037 regularGasUsed, stateGasUsed and gasRefund as integers",
+			Run:   traceOpcodeGasDimensions,
 		},
 	},
 }
