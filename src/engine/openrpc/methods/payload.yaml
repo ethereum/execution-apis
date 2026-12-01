@@ -1424,7 +1424,7 @@
   result:
     name: Payload status
     schema:
-      $ref: '#/components/schemas/PayloadStatusV1'
+      $ref: '#/components/schemas/PayloadStatusNoInvalidBlockHash'
   errors:
     - code: -32602
       message: Invalid params
