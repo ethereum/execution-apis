@@ -1,3 +1,4 @@
+ABI
 ACDT
 ALPN
 apis
@@ -66,13 +67,12 @@ graphql
 greppable
 gwei
 https
-InclusionListV
-inclusionlistv
 interop
 ipc
 js
 json
 JWT
+KECCAK
 KiB
 kzg
 mempool
@@ -94,8 +94,6 @@ prevrandao
 PRs
 pyspelling
 randao
-RecursiveStarkV
-recursivestarkv
 rlp
 RLP's
 rpc

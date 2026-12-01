@@ -342,6 +342,88 @@ ExecutionPayloadV4:
     slotNumber:
       title: Slot number
       $ref: '#/components/schemas/uint64'
+ExecutionPayloadBodyV1:
+  title: Execution payload body object V1
+  type: object
+  required:
+    - transactions
+  properties:
+    transactions:
+      $ref: '#/components/schemas/ExecutionPayloadV1/properties/transactions'
+    withdrawals:
+      title: Withdrawals
+      type:
+        - array
+        - 'null'
+      items:
+        $ref: '#/components/schemas/WithdrawalV1'
+ExecutionPayloadBodyV2:
+  title: Execution payload body object V2
+  type: object
+  required:
+    - transactions
+  properties:
+    transactions:
+      $ref: '#/components/schemas/ExecutionPayloadV1/properties/transactions'
+    withdrawals:
+      title: Withdrawals
+      type:
+        - array
+        - 'null'
+      items:
+        $ref: '#/components/schemas/WithdrawalV1'
+    blockAccessList:
+      title: Block access list
+      description: RLP-encoded block access list as defined in EIP-7928, or null if unavailable
+      oneOf:
+        - $ref: '#/components/schemas/bytes'
+        - type: 'null'
+BlobsBundleV1:
+  title: Blobs bundle object V1
+  type: object
+  required:
+    - commitments
+    - proofs
+    - blobs
+  properties:
+    commitments:
+      title: Commitments
+      type: array
+      items:
+        $ref: '#/components/schemas/bytes48'
+    proofs:
+      title: Proofs
+      type: array
+      items:
+        $ref: '#/components/schemas/bytes48'
+    blobs:
+      title: Blobs
+      type: array
+      items:
+        $ref: '#/components/schemas/bytes'
+BlobsBundleV2:
+  title: Blobs bundle object V2
+  type: object
+  required:
+    - commitments
+    - proofs
+    - blobs
+  properties:
+    commitments:
+      title: Commitments
+      type: array
+      items:
+        $ref: '#/components/schemas/bytes48'
+    proofs:
+      title: Proofs
+      type: array
+      items:
+        $ref: '#/components/schemas/bytes48'
+    blobs:
+      title: Blobs
+      type: array
+      items:
+        $ref: '#/components/schemas/bytes'
 ExecutionPayloadV5:
   title: Execution payload object V5
   type: object
@@ -409,47 +491,12 @@ ExecutionPayloadV5:
       title: Dependency proof
       description: The EIP-8288 dependency proof, at most MAX_DEPENDENCY_PROOF_BYTES; empty if the payload has no dependencies
       $ref: '#/components/schemas/bytes'
-ExecutionPayloadBodyV1:
-  title: Execution payload body object V1
-  type: object
-  required:
-    - transactions
-  properties:
-    transactions:
-      $ref: '#/components/schemas/ExecutionPayloadV1/properties/transactions'
-    withdrawals:
-      title: Withdrawals
-      type:
-        - array
-        - 'null'
-      items:
-        $ref: '#/components/schemas/WithdrawalV1'
-ExecutionPayloadBodyV2:
-  title: Execution payload body object V2
-  type: object
-  required:
-    - transactions
-  properties:
-    transactions:
-      $ref: '#/components/schemas/ExecutionPayloadV1/properties/transactions'
-    withdrawals:
-      title: Withdrawals
-      type:
-        - array
-        - 'null'
-      items:
-        $ref: '#/components/schemas/WithdrawalV1'
-    blockAccessList:
-      title: Block access list
-      description: RLP-encoded block access list as defined in EIP-7928, or null if unavailable
-      oneOf:
-        - $ref: '#/components/schemas/bytes'
-        - type: 'null'
 ExecutionPayloadBodyV3:
   title: Execution payload body object V3
   type: object
   required:
     - transactions
+    - dependencyProof
   properties:
     transactions:
       $ref: '#/components/schemas/ExecutionPayloadV1/properties/transactions'
@@ -463,49 +510,3 @@ ExecutionPayloadBodyV3:
       oneOf:
         - $ref: '#/components/schemas/bytes'
         - type: 'null'
-BlobsBundleV1:
-  title: Blobs bundle object V1
-  type: object
-  required:
-    - commitments
-    - proofs
-    - blobs
-  properties:
-    commitments:
-      title: Commitments
-      type: array
-      items:
-        $ref: '#/components/schemas/bytes48'
-    proofs:
-      title: Proofs
-      type: array
-      items:
-        $ref: '#/components/schemas/bytes48'
-    blobs:
-      title: Blobs
-      type: array
-      items:
-        $ref: '#/components/schemas/bytes'
-BlobsBundleV2:
-  title: Blobs bundle object V2
-  type: object
-  required:
-    - commitments
-    - proofs
-    - blobs
-  properties:
-    commitments:
-      title: Commitments
-      type: array
-      items:
-        $ref: '#/components/schemas/bytes48'
-    proofs:
-      title: Proofs
-      type: array
-      items:
-        $ref: '#/components/schemas/bytes48'
-    blobs:
-      title: Blobs
-      type: array
-      items:
-        $ref: '#/components/schemas/bytes'

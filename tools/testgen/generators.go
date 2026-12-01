@@ -13,6 +13,7 @@ import (
 	"github.com/ethereum/go-ethereum"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/common/hexutil"
+	"github.com/ethereum/go-ethereum/core"
 	"github.com/ethereum/go-ethereum/core/types"
 	"github.com/ethereum/go-ethereum/core/vm"
 	"github.com/ethereum/go-ethereum/crypto"
@@ -117,6 +118,7 @@ var AllMethods = []MethodTests{
 	DebugTraceTransaction,
 	DebugTraceBlockByNumber,
 	DebugTraceBlockByHash,
+	DebugTraceCall,
 	EthBaseFee,
 	EthBlobBaseFee,
 	EthConfig,
@@ -1522,6 +1524,40 @@ which sends the same request without type.`,
 	},
 }
 
+// calldataFloor is the EIP-7623 floor of a transfer at the head block.
+func calldataFloor(t *T, from, to common.Address, value uint64, input []byte) (uint64, error) {
+	head := t.chain.Head()
+	rules := t.chain.Config().Rules(head.Number(), true, head.Time())
+	return core.FloorDataGas(rules, from, &to, uint256.NewInt(value), input, nil)
+}
+
+// estimateValueTransfer builds a 1-wei transfer. withAuth attaches one dummy EIP-7702 authorization.
+// The recipient already exists, so the transfer pays no account creation and the calldata floor binds.
+func estimateValueTransfer(t *T, input hexutil.Bytes, withAuth bool) map[string]any {
+	sender, nonce := t.chain.GetSender(0)
+	recipient, _ := t.chain.GetSender(1)
+	msg := map[string]any{
+		"from":  sender,
+		"to":    recipient,
+		"value": hexutil.Uint64(1),
+		"nonce": hexutil.Uint64(nonce),
+		"input": input,
+	}
+	if !withAuth {
+		return msg
+	}
+	msg["type"] = "0x4"
+	msg["authorizationList"] = []map[string]any{{
+		"chainId": "0x1",
+		"address": "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+		"nonce":   "0x0",
+		"yParity": "0x0",
+		"r":       "0x1111111111111111111111111111111111111111111111111111111111111111",
+		"s":       "0x2222222222222222222222222222222222222222222222222222222222222222",
+	}}
+	return msg
+}
+
 type gasSchedule struct {
 	SloadCold, SloadWarm, Balance, Sstore uint64
 	CallMissing, Modexp, KZG, BLS, P256   uint64
@@ -1607,6 +1643,22 @@ if (BigInt(messages[1].response.result) <= 5000) {
     throw new Error("invalid gas estimation result");
 }
 `
+
+// calldataFloorGas is the EIP-7623 floor of the transfer in
+// estimate-eip7623-calldata-floor on the test chain. The fill checks it
+// against the floor that go-ethereum computes.
+const calldataFloorGas = 23048
+
+// calldataFloorScript accepts an estimate at or up to 10% above the floor,
+// because clients stop their search within different tolerances.
+var calldataFloorScript = fmt.Sprintf(`
+const floor = BigInt(%d);
+const plain = BigInt(messages[1].response.result);
+const auth = BigInt(messages[3].response.result);
+if (plain < floor) throw new Error("estimate " + plain + " is below the calldata floor " + floor);
+if (plain > floor * 11n / 10n) throw new Error("estimate " + plain + " is more than 10%% above the calldata floor " + floor);
+if (auth <= plain) throw new Error("estimate with an authorization " + auth + " is not above " + plain);
+`, calldataFloorGas)
 
 // EthEstimateGas stores a list of all tests against the method.
 var EthEstimateGas = MethodTests{
@@ -1773,6 +1825,38 @@ The request must not fail merely because the sender cannot afford the client's f
 				}
 				if authGas <= baseGas {
 					return fmt.Errorf("expected higher gas with auth (got: %d, base: %d)", authGas, baseGas)
+				}
+				return nil
+			},
+		},
+		{
+			Name:             "estimate-eip7623-calldata-floor",
+			About:            "a 1-wei transfer with 32 zero bytes of calldata to an existing account runs no code, so the EIP-7623 calldata floor binds and the estimate is at least the floor; an authorization costs more",
+			SpecOnly:         true,
+			ValidationScript: calldataFloorScript,
+			Run: func(ctx context.Context, t *T) error {
+				input := hexutil.Bytes(make([]byte, 32))
+				var floorGas, authGas hexutil.Uint64
+				if err := t.rpc.CallContext(ctx, &floorGas, "eth_estimateGas", estimateValueTransfer(t, input, false)); err != nil {
+					return fmt.Errorf("floor estimation failed: %v", err)
+				}
+				if err := t.rpc.CallContext(ctx, &authGas, "eth_estimateGas", estimateValueTransfer(t, input, true)); err != nil {
+					return fmt.Errorf("authorization estimation failed: %v", err)
+				}
+				sender, _ := t.chain.GetSender(0)
+				recipient, _ := t.chain.GetSender(1)
+				floor, err := calldataFloor(t, sender, recipient, 1, input)
+				if err != nil {
+					return err
+				}
+				if floor != calldataFloorGas {
+					return fmt.Errorf("the calldata floor is %d, update calldataFloorGas (%d)", floor, calldataFloorGas)
+				}
+				if uint64(floorGas) < floor || uint64(floorGas) > floor*11/10 {
+					return fmt.Errorf("expected an estimate from the calldata floor up to 10%% above it (got: %d, floor: %d)", floorGas, floor)
+				}
+				if authGas <= floorGas {
+					return fmt.Errorf("expected authorization above the calldata floor (got: %d, floor: %d)", authGas, floorGas)
 				}
 				return nil
 			},
@@ -5762,6 +5846,18 @@ the second call, so the hashes differ, and gives the same receiptsRoot and logsB
 			},
 		},
 		{
+			Name:  "ethSimulate-empty-on-genesis",
+			About: "simulates an empty block on top of the genesis block, whose extraData is not empty",
+			Run: func(ctx context.Context, t *T) error {
+				params := ethSimulateOpts{
+					BlockStateCalls: []CallBatch{{}},
+				}
+				res := make([]blockResult, 0)
+				t.rpc.Call(&res, "eth_simulateV1", params, (*hexutil.Big)(big.NewInt(0)))
+				return nil
+			},
+		},
+		{
 			Name:  "ethSimulate-empty-with-block-num-set-minusone",
 			About: "set block number otherwise empty with latest - 1",
 			Run: func(ctx context.Context, t *T) error {
@@ -8253,6 +8349,102 @@ the second call, so the hashes differ, and gives the same receiptsRoot and logsB
 				}
 				if len(res[0].Calls) != len(params.BlockStateCalls[0].Calls) {
 					return fmt.Errorf("unexpected number of call results (have: %d, want: %d)", len(res[0].Calls), len(params.BlockStateCalls[0].Calls))
+				}
+				return nil
+			},
+		},
+		{
+			Name:  "ethSimulate-precompile-override-block-scope",
+			About: "precompile overrides (code and movePrecompileToAddress) apply only to the block in which they are specified, while account code overrides on ordinary addresses persist into later blocks",
+			Run: func(ctx context.Context, t *T) error {
+				identityAddress := common.BytesToAddress(*hex2Bytes("0000000000000000000000000000000000000004"))
+				identityMovedToAddress := common.BytesToAddress(*hex2Bytes("0000000000000000000000000000000000123456"))
+				ordinaryAddress := common.Address{0xc2}
+				// PUSH1 0x2a PUSH1 0 MSTORE PUSH1 0x20 PUSH1 0 RETURN
+				return42Code := hex2Bytes("602a60005260206000f3")
+				want42 := common.LeftPadBytes([]byte{0x2a}, 32)
+				wantEcho := common.Hex2Bytes("1234")
+
+				params := ethSimulateOpts{
+					BlockStateCalls: []CallBatch{
+						{
+							StateOverrides: &StateOverride{
+								identityAddress: OverrideAccount{
+									Code:                    return42Code,
+									MovePrecompileToAddress: &identityMovedToAddress,
+								},
+								ordinaryAddress: OverrideAccount{
+									Code: return42Code,
+								},
+							},
+							Calls: []TransactionArgs{
+								{
+									From:  &common.Address{0xc0},
+									To:    &identityAddress,
+									Input: hex2Bytes("1234"),
+								},
+								{
+									From:  &common.Address{0xc0},
+									To:    &identityMovedToAddress,
+									Input: hex2Bytes("1234"),
+								},
+								{
+									From:  &common.Address{0xc0},
+									To:    &ordinaryAddress,
+									Input: hex2Bytes("1234"),
+								},
+							},
+						},
+						{
+							Calls: []TransactionArgs{
+								{
+									From:  &common.Address{0xc0},
+									To:    &identityAddress,
+									Input: hex2Bytes("1234"),
+								},
+								{
+									From:  &common.Address{0xc0},
+									To:    &identityMovedToAddress,
+									Input: hex2Bytes("1234"),
+								},
+								{
+									From:  &common.Address{0xc0},
+									To:    &ordinaryAddress,
+									Input: hex2Bytes("1234"),
+								},
+							},
+						},
+					},
+				}
+				res := make([]blockResult, 0)
+				if err := t.rpc.Call(&res, "eth_simulateV1", params, "latest"); err != nil {
+					return err
+				}
+				if len(res) != 2 {
+					return fmt.Errorf("unexpected number of block results (have: %d, want: 2)", len(res))
+				}
+				if len(res[0].Calls) != 3 || len(res[1].Calls) != 3 {
+					return fmt.Errorf("unexpected number of call results (block 0: %d, block 1: %d, want: 3)", len(res[0].Calls), len(res[1].Calls))
+				}
+				// Block 1: 0x04 runs overridden code (0x2a), 0x123456 runs moved identity (0x1234), 0xc2 runs overridden code (0x2a).
+				if !bytes.Equal(res[0].Calls[0].ReturnData, want42) {
+					return fmt.Errorf("block 0 call 0 (0x04): unexpected return data (have: %x, want: %x)", res[0].Calls[0].ReturnData, want42)
+				}
+				if !bytes.Equal(res[0].Calls[1].ReturnData, wantEcho) {
+					return fmt.Errorf("block 0 call 1 (moved identity): unexpected return data (have: %x, want: %x)", res[0].Calls[1].ReturnData, wantEcho)
+				}
+				if !bytes.Equal(res[0].Calls[2].ReturnData, want42) {
+					return fmt.Errorf("block 0 call 2 (ordinary): unexpected return data (have: %x, want: %x)", res[0].Calls[2].ReturnData, want42)
+				}
+				// Block 2: precompile table resets, so 0x04 runs identity again (0x1234), 0x123456 has no precompile (empty return), while 0xc2 keeps its code override (0x2a).
+				if !bytes.Equal(res[1].Calls[0].ReturnData, wantEcho) {
+					return fmt.Errorf("block 1 call 0 (0x04 restored): unexpected return data (have: %x, want: %x)", res[1].Calls[0].ReturnData, wantEcho)
+				}
+				if len(res[1].Calls[1].ReturnData) != 0 {
+					return fmt.Errorf("block 1 call 1 (moved destination cleared): unexpected return data (have: %x, want empty)", res[1].Calls[1].ReturnData)
+				}
+				if !bytes.Equal(res[1].Calls[2].ReturnData, want42) {
+					return fmt.Errorf("block 1 call 2 (ordinary persists): unexpected return data (have: %x, want: %x)", res[1].Calls[2].ReturnData, want42)
 				}
 				return nil
 			},

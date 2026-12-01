@@ -122,7 +122,7 @@ Block:
       $ref: '#/components/schemas/hash32'
     blockDepsHash:
       title: EIP-8288 block dependencies hash
-      description: Digest of the dependencies of the block's stripped proof frames, the dependency proof's public statement
+      description: Digest of the block dependencies defined by EIP-8288, the dependency proof's public statement
       $ref: '#/components/schemas/hash32'
 Header:
   title: Header object
@@ -224,7 +224,7 @@ Header:
       $ref: '#/components/schemas/hash32'
     blockDepsHash:
       title: EIP-8288 block dependencies hash
-      description: Digest of the dependencies of the block's stripped proof frames, the dependency proof's public statement
+      description: Digest of the block dependencies defined by EIP-8288, the dependency proof's public statement
       $ref: '#/components/schemas/hash32'
 BlockTag:
   title: Block tag
