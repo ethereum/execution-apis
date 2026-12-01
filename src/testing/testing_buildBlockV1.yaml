@@ -6,10 +6,13 @@
     **Specification:**
     - The client MUST build a new execution payload using the block specified by `parentBlockHash` as its parent.
     - The client MUST use the provided `payloadAttributes` to define the context of the new block.
+    - The client MUST be able to build a block of every fork from Paris on. For a block before Cancun, `payloadAttributes` carries only the fields its fork has, so `withdrawals` only from Shanghai on and `parentBeaconBlockRoot` only from Cancun on. The returned `ExecutionPayloadV3` then has `withdrawals` empty before Shanghai, and `blobGasUsed` and `excessBlobGas` zero before Cancun. These are placeholders, and `blockHash` is the hash of the block as its fork defines it.
     - If the `transactions` parameter is an empty array `[]`, the client MUST build an empty block (no transactions).
     - If the `transactions` parameter is JSON `null`, the client MAY build a block from its local transaction pool (mempool).
     - If the `transactions` parameter is a non-empty array, the client MUST include all transactions from the array on the block's transaction list, in the order they were provided, and MUST NOT include any transactions from its local transaction pool.
+    - Each transaction in `transactions` is in the form it takes in a block's transaction list. A blob transaction therefore comes without its blobs, commitments and proofs, and the client MUST accept it in that form. The client MAY also accept a blob transaction in its network form, with its sidecar.
     - If `extraData` is provided, the client MUST set the `extraData` field of the resulting payload to this value.
+    - If the block cannot be built (for example, an unapplicable transaction), the client MUST return a JSON-RPC error. It MUST NOT build the block without that transaction instead. The error's message SHOULD give the reason, such as the transaction's validation error.
     - This method MUST NOT modify the client's canonical chain or head block. It is a read-only method for payload generation.
 
     **Security Considerations:**
@@ -50,10 +53,10 @@
     - name: Transactions
       required: true
       description: |
-        An array of raw, signed transactions (hex-encoded) to include in the generated block, or null.
+        An array of raw, signed transactions (hex-encoded), each in the form it takes in a block's transaction list, to include in the generated block, or null.
         - If an empty array `[]`: The client MUST build an empty block (no transactions).
         - If `null`: The client MAY build a block from its local transaction pool (mempool).
-        - If a non-empty array: The client MUST include ALL transactions from this array in the resulting block, in the order provided, and MUST NOT include any transactions from its local mempool.
+        - If a non-empty array: The client MUST include ALL transactions from this array in the resulting block, in the order provided, and MUST NOT include any transactions from its local mempool. If any of them cannot be included, the client MUST return an error instead.
       schema:
         title: Transactions
         oneOf:
@@ -91,6 +94,7 @@
           $ref: '#/components/schemas/uint256'
         blobsBundle:
           title: Blobs bundle
+          description: The blobs, commitments and proofs of the blob transactions given in their network form. A blob transaction given without its sidecar has no entry.
           $ref: '#/components/schemas/BlobsBundleV2'
         shouldOverrideBuilder:
           title: Should override builder flag
