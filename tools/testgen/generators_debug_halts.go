@@ -120,3 +120,70 @@ func (hc haltTraceCase) test() Test {
 		},
 	}
 }
+
+// stateGasRefillTest traces, at Amsterdam, two calls to a contract that
+// toggles a storage slot. The first call allocates the slot and draws its
+// state gas from gas_left, because the reservoir of debug_traceCall is empty.
+// The second call clears the slot, so EIP-8037 refills the state gas. That
+// frame has drawn no state gas from its own gas_left, so the refill goes to
+// the state-gas reservoir, and the step after the SSTORE reports it.
+func stateGasRefillTest() Test {
+	return Test{
+		Name:             "trace-call-state-gas-refill",
+		About:            "traces two calls to a contract that toggles a storage slot at Amsterdam; the first SSTORE has a positive stateGasCost, the second a negative one, and the refill raises the stateGasReservoir of the next step",
+		SpecOnly:         true,
+		ValidationScript: structLogCompareScript,
+		Run: func(ctx context.Context, t *T) error {
+			block := hexutil.Uint64(t.chain.Head().NumberU64())
+			if !isAmsterdamBlock(t, block) {
+				return fmt.Errorf("head block is not at or after Amsterdam")
+			}
+			wrapper := program.New()
+			callNoData(wrapper, 0x40000, 0xc2).Op(vm.POP)
+			callNoData(wrapper, 0x40000, 0xc2).Op(vm.POP, vm.STOP)
+			// SSTORE(1, ISZERO(SLOAD(1))) STOP
+			toggle := program.New().Push(1).Op(vm.SLOAD, vm.ISZERO).Push(1).Op(vm.SSTORE, vm.STOP)
+			sender, _ := t.chain.GetSender(0)
+			call := map[string]interface{}{"from": sender, "to": forkAddr(0xc1), "gas": "0x100000"}
+			cfg := map[string]interface{}{"stateOverrides": map[string]interface{}{
+				forkAddr(0xc1): codeOverride(wrapper),
+				forkAddr(0xc2): codeOverride(toggle),
+			}}
+			var raw json.RawMessage
+			if err := t.rpc.CallContext(ctx, &raw, "debug_traceCall", call, block, cfg); err != nil {
+				return err
+			}
+			trace, err := checkFailingSteps(raw)
+			if err != nil {
+				return err
+			}
+			if trace.Failed {
+				return fmt.Errorf("expected a successful call")
+			}
+			var stores []int
+			for i, log := range trace.StructLogs {
+				if log.Op == "SSTORE" {
+					stores = append(stores, i)
+				}
+			}
+			if len(stores) != 2 {
+				return fmt.Errorf("got %d SSTORE steps, want 2", len(stores))
+			}
+			logs := trace.StructLogs
+			set, clear, next := logs[stores[0]], logs[stores[1]], logs[stores[1]+1]
+			if set.StateGasCost == nil || *set.StateGasCost <= 0 {
+				return fmt.Errorf("first SSTORE: want a positive stateGasCost, got %v", set.StateGasCost)
+			}
+			if clear.StateGasCost == nil || *clear.StateGasCost != -*set.StateGasCost {
+				return fmt.Errorf("second SSTORE: want stateGasCost %d, got %v", -*set.StateGasCost, clear.StateGasCost)
+			}
+			if clear.StateGasReservoir != nil {
+				return fmt.Errorf("second SSTORE: want no stateGasReservoir before the refill, got %d", *clear.StateGasReservoir)
+			}
+			if next.StateGasReservoir == nil || *next.StateGasReservoir != *set.StateGasCost {
+				return fmt.Errorf("step after the second SSTORE: want stateGasReservoir %d, got %v", *set.StateGasCost, next.StateGasReservoir)
+			}
+			return nil
+		},
+	}
+}

@@ -503,6 +503,7 @@ var DebugTraceCall = MethodTests{
 				return nil
 			},
 		},
+		stateGasRefillTest(),
 		{
 			Name:  "calltracer-block-param-hash",
 			About: "traces a call with the block given by the hash of the last block before Amsterdam",

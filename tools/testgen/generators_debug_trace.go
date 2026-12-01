@@ -449,11 +449,12 @@ type structLogTrace struct {
 	Failed      bool          `json:"failed"`
 	ReturnValue hexutil.Bytes `json:"returnValue"`
 	StructLogs  []struct {
-		Op           string  `json:"op"`
-		GasCost      uint64  `json:"gasCost"`
-		StateGasCost *int64  `json:"stateGasCost"`
-		Depth        int     `json:"depth"`
-		Error        *string `json:"error"`
+		Op                string  `json:"op"`
+		GasCost           uint64  `json:"gasCost"`
+		StateGasCost      *int64  `json:"stateGasCost"`
+		StateGasReservoir *int64  `json:"stateGasReservoir"`
+		Depth             int     `json:"depth"`
+		Error             *string `json:"error"`
 	} `json:"structLogs"`
 }
 
