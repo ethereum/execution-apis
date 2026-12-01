@@ -15,9 +15,12 @@ type haltTraceCase struct {
 	name   string
 	about  string
 	static bool
-	gas    uint64
-	child  *program.Program
-	fault  string
+	// amsterdam traces at the head block, which is after the Amsterdam fork,
+	// instead of the last block before it.
+	amsterdam bool
+	gas       uint64
+	child     *program.Program
+	fault     string
 	// reason is part of go-ethereum's error text. It makes the fill fail when
 	// the step halts for another reason, such as an ordinary out of gas.
 	reason string
@@ -40,6 +43,10 @@ var haltTraceCases = []haltTraceCase{
 	{name: "static-tstore", about: "a TSTORE in a static call", static: true, child: program.New().Push(1).Push(0).Op(vm.TSTORE), fault: "TSTORE", reason: "write protection"},
 	{name: "static-call-value", about: "a CALL with value to itself in a static call", static: true, child: program.New().Push(0).Push(0).Push(0).Push(0).Push(1).Push(0xc2).Push(0).Op(vm.CALL), fault: "CALL", reason: "write protection"},
 	{name: "static-create", about: "a CREATE in a static call", static: true, child: program.New().Push(0).Push(0).Push(0).Op(vm.CREATE), fault: "CREATE", reason: "write protection"},
+	// The child's reservoir is empty, because debug_traceCall does not apply
+	// the EIP-7825 cap. The CREATE can pay its execution gas but not the
+	// EIP-8037 state gas of the new account.
+	{name: "create-state-gas", about: "a CREATE that cannot pay the EIP-8037 state gas of the new account", amsterdam: true, child: program.New().Push(0).Push(0).Push(0).Op(vm.CREATE), fault: "CREATE", reason: "out of gas"},
 	{name: "static-selfdestruct", about: "a SELFDESTRUCT in a static call", static: true, child: program.New().Push(0).Op(vm.SELFDESTRUCT), fault: "SELFDESTRUCT", reason: "write protection"},
 }
 
@@ -81,6 +88,12 @@ func (hc haltTraceCase) test() Test {
 				forkAddr(0xc2): codeOverride(hc.child),
 			}}
 			block := hexutil.Uint64(lastBlockBeforeAmsterdam(t.chain).NumberU64())
+			if hc.amsterdam {
+				block = hexutil.Uint64(t.chain.Head().NumberU64())
+				if !isAmsterdamBlock(t, block) {
+					return fmt.Errorf("head block is not at or after Amsterdam")
+				}
+			}
 			var raw json.RawMessage
 			if err := t.rpc.CallContext(ctx, &raw, "debug_traceCall", call, block, cfg); err != nil {
 				return err
