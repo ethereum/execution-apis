@@ -28,16 +28,35 @@ function withCommon(common, branch) {
   return out;
 }
 
-function forDisplay(schema, resource) {
-  if (schema === null || typeof schema !== 'object') return schema;
-  resource = schema.$id || resource;
-  if (schema.$ref === '#') {
-    if (!resource) throw new Error('Unscoped recursive schema reference');
-    return {
-      type: 'object',
-      description: `Recursive instance of ${resource}. The child has the same schema as its parent resource; see the canonical OpenRPC schema for validation.`,
-    };
+// Recursive schemas refer to themselves by the absolute URI in their $id;
+// specgen keeps such a $ref only when it names an embedded $id. Map each $id to
+// its schema's title, so a recursion stub can name its target.
+function recursionTitles(value, titles = new Map()) {
+  if (Array.isArray(value)) value.forEach(child => recursionTitles(child, titles));
+  else if (value !== null && typeof value === 'object') {
+    if (typeof value.$id === 'string') titles.set(value.$id, value.title);
+    Object.values(value).forEach(child => recursionTitles(child, titles));
   }
+  return titles;
+}
+
+function isRecursion(schema) {
+  return typeof schema.$ref === 'string' && !schema.$ref.startsWith('#');
+}
+
+function recursionStub(ref, titles) {
+  if (!titles.has(ref)) throw new Error(`No schema with $id ${ref}`);
+  const title = titles.get(ref);
+  return {
+    type: 'object',
+    title,
+    description: `Recursive reference to the "${title}" schema. The child has the same schema as its parent; see the canonical OpenRPC schema for validation.`,
+  };
+}
+
+function forDisplay(schema, titles = recursionTitles(schema)) {
+  if (schema === null || typeof schema !== 'object') return schema;
+  if (isRecursion(schema)) return recursionStub(schema.$ref, titles);
   // Once a union branch fixes a discriminator, its conditional localization
   // properties can be shown directly. Leave undecidable conditions untouched.
   if (schema.if?.properties) {
@@ -45,14 +64,14 @@ function forDisplay(schema, resource) {
     if (conditions.length && conditions.every(([key, value]) => value.const !== undefined && schema.properties?.[key]?.const !== undefined)) {
       const matches = conditions.every(([key, value]) => schema.properties[key].const === value.const);
       const {if: condition, then, else: otherwise, ...base} = schema;
-      return forDisplay(withCommon(base, (matches ? then : otherwise) || {}), resource);
+      return forDisplay(withCommon(base, (matches ? then : otherwise) || {}), titles);
     }
   }
   const union = schema.oneOf ? 'oneOf' : schema.anyOf ? 'anyOf' : undefined;
   if (union) {
     const {[union]: variants, ...common} = schema;
     const projected = variants.map(branch => withCommon(common, branch))
-      .filter(branch => branch !== false).map(branch => forDisplay(branch, resource));
+      .filter(branch => branch !== false).map(branch => forDisplay(branch, titles));
     // Flatten nested unions after shared object fields have reached each leaf.
     const branches = projected.flatMap(branch => branch.oneOf || branch.anyOf || [branch]);
     if (branches.length === 1) return branches[0];
@@ -70,11 +89,11 @@ function forDisplay(schema, resource) {
     delete out.properties[forbidden];
   }
   for (const key of ['properties', 'patternProperties', 'definitions', '$defs']) {
-    if (out[key]) out[key] = Object.fromEntries(Object.entries(out[key]).map(([name, child]) => [name, forDisplay(child, resource)]));
+    if (out[key]) out[key] = Object.fromEntries(Object.entries(out[key]).map(([name, child]) => [name, forDisplay(child, titles)]));
   }
   for (const key of ['items', 'additionalProperties', 'not', 'if', 'then', 'else']) {
     if (out[key] && typeof out[key] === 'object') {
-      out[key] = Array.isArray(out[key]) ? out[key].map(child => forDisplay(child, resource)) : forDisplay(out[key], resource);
+      out[key] = Array.isArray(out[key]) ? out[key].map(child => forDisplay(child, titles)) : forDisplay(out[key], titles);
     }
   }
   // The renderer drops the array label when items is a union. Display each
@@ -90,21 +109,22 @@ function forDisplay(schema, resource) {
 
 // Keep existing method documentation stable while these composition workarounds
 // are exercised by the new trace schemas. Recursion remains bounded everywhere.
-function abbreviateRecursion(value, resource) {
-  if (Array.isArray(value)) return value.map(child => abbreviateRecursion(child, resource));
+function abbreviateRecursion(value, titles) {
+  if (Array.isArray(value)) return value.map(child => abbreviateRecursion(child, titles));
   if (value === null || typeof value !== 'object') return value;
-  resource = value.$id || resource;
-  if (value.$ref === '#') return forDisplay(value, resource);
-  return Object.fromEntries(Object.entries(value).map(([key, child]) => [key, abbreviateRecursion(child, resource)]));
+  if (isRecursion(value)) return recursionStub(value.$ref, titles);
+  return Object.fromEntries(Object.entries(value).map(([key, child]) => [key, abbreviateRecursion(child, titles)]));
 }
 
 function documentForDisplay(document) {
   // Examples are data, not schemas: do not rewrite objects that happen to have
   // schema keyword names in an example value.
+  const titles = recursionTitles(document);
   return {
     ...document,
     methods: document.methods.map(method => {
-      const project = method.name?.startsWith('trace_') ? forDisplay : abbreviateRecursion;
+      const display = method.name?.startsWith('trace_') ? forDisplay : abbreviateRecursion;
+      const project = schema => display(schema, titles);
       return {
         ...method,
         params: method.params.map(param => ({...param, schema: project(param.schema)})),

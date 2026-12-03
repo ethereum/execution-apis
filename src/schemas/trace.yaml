@@ -872,7 +872,7 @@ TraceVm:
             - type: 'null'
           sub:
             anyOf:
-            - $ref: '#'
+            - $ref: https://ethereum.github.io/execution-apis/schemas/trace-vm.json
             - type: 'null'
           op:
             type: string

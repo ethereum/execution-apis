@@ -17,6 +17,15 @@ import (
 // Legacy trace fixtures use pre-Amsterdam blocks. Dedicated Amsterdam fixtures
 // and the head-only trace_rawTransaction run after the fork.
 
+// asTxInfo converts hivechain call-tree records to TxInfo.
+func asTxInfo(txs []CallTreeTxInfo) []TxInfo {
+	out := make([]TxInfo, len(txs))
+	for i, tx := range txs {
+		out[i] = TxInfo{TxHash: tx.TxHash, Sender: tx.Sender, Block: tx.Block, Index: tx.Index}
+	}
+	return out
+}
+
 // preAmsterdam returns the last listed transaction mined before Amsterdam.
 func (c *Chain) preAmsterdam(txs []TxInfo) TxInfo {
 	for i := len(txs) - 1; i >= 0; i-- {
@@ -106,7 +115,7 @@ var TraceBlock = MethodTests{
 			Name:  "trace-block-call-tree",
 			About: "traces a post-merge block containing a nested call tree; post-merge blocks have no reward records",
 			Run: func(ctx context.Context, t *T) error {
-				info := t.chain.preAmsterdam(t.chain.txinfo.CallTree)
+				info := t.chain.preAmsterdam(asTxInfo(t.chain.txinfo.CallTreeTxs))
 				_, err := traceCall(ctx, t, "trace_block", hexutil.EncodeUint64(uint64(info.Block)))
 				return err
 			},
@@ -134,7 +143,7 @@ var TraceTransaction = MethodTests{
 			Name:  "trace-transaction-call-tree",
 			About: "traces a transaction whose call fans out into nested calls; the frames are a preorder tree",
 			Run: func(ctx context.Context, t *T) error {
-				_, err := traceCall(ctx, t, "trace_transaction", t.chain.preAmsterdam(t.chain.txinfo.CallTree).TxHash)
+				_, err := traceCall(ctx, t, "trace_transaction", t.chain.preAmsterdam(asTxInfo(t.chain.txinfo.CallTreeTxs)).TxHash)
 				return err
 			},
 		},
@@ -142,7 +151,7 @@ var TraceTransaction = MethodTests{
 			Name:  "trace-transaction-revert",
 			About: "traces a transaction that reverts; the root frame reports the revert",
 			Run: func(ctx context.Context, t *T) error {
-				_, err := traceCall(ctx, t, "trace_transaction", t.chain.preAmsterdam(t.chain.txinfo.CallRevert).TxHash)
+				_, err := traceCall(ctx, t, "trace_transaction", t.chain.preAmsterdam(asTxInfo(t.chain.txinfo.CallRevertTxs)).TxHash)
 				return err
 			},
 		},
@@ -163,7 +172,7 @@ var TraceGet = MethodTests{
 			Name:  "trace-get-root",
 			About: "gets the root frame of a call tree with an empty path",
 			Run: func(ctx context.Context, t *T) error {
-				_, err := traceCall(ctx, t, "trace_get", t.chain.preAmsterdam(t.chain.txinfo.CallTree).TxHash, []hexutil.Uint64{})
+				_, err := traceCall(ctx, t, "trace_get", t.chain.preAmsterdam(asTxInfo(t.chain.txinfo.CallTreeTxs)).TxHash, []hexutil.Uint64{})
 				return err
 			},
 		},
@@ -171,7 +180,7 @@ var TraceGet = MethodTests{
 			Name:  "trace-get-child",
 			About: "gets the first child frame of a call tree by its trace address",
 			Run: func(ctx context.Context, t *T) error {
-				_, err := traceCall(ctx, t, "trace_get", t.chain.preAmsterdam(t.chain.txinfo.CallTree).TxHash, []hexutil.Uint64{0})
+				_, err := traceCall(ctx, t, "trace_get", t.chain.preAmsterdam(asTxInfo(t.chain.txinfo.CallTreeTxs)).TxHash, []hexutil.Uint64{0})
 				return err
 			},
 		},
@@ -179,7 +188,7 @@ var TraceGet = MethodTests{
 			Name:  "trace-get-missing-path",
 			About: "gets a trace address that the call tree does not have; the result is null",
 			Run: func(ctx context.Context, t *T) error {
-				return traceNull(ctx, t, "trace_get", t.chain.preAmsterdam(t.chain.txinfo.CallTree).TxHash, []hexutil.Uint64{1000})
+				return traceNull(ctx, t, "trace_get", t.chain.preAmsterdam(asTxInfo(t.chain.txinfo.CallTreeTxs)).TxHash, []hexutil.Uint64{1000})
 			},
 		},
 	},
@@ -192,7 +201,7 @@ var TraceReplayTransaction = MethodTests{
 			Name:  "trace-replay-call-tree",
 			About: "replays a call tree transaction with trace and stateDiff",
 			Run: func(ctx context.Context, t *T) error {
-				_, err := traceCall(ctx, t, "trace_replayTransaction", t.chain.preAmsterdam(t.chain.txinfo.CallTree).TxHash, []string{"trace", "stateDiff"})
+				_, err := traceCall(ctx, t, "trace_replayTransaction", t.chain.preAmsterdam(asTxInfo(t.chain.txinfo.CallTreeTxs)).TxHash, []string{"trace", "stateDiff"})
 				return err
 			},
 		},
@@ -221,7 +230,7 @@ var TraceReplayBlockTransactions = MethodTests{
 			Name:  "trace-replay-block",
 			About: "replays every transaction of a post-merge block in order with trace and stateDiff",
 			Run: func(ctx context.Context, t *T) error {
-				info := t.chain.preAmsterdam(t.chain.txinfo.CallTree)
+				info := t.chain.preAmsterdam(asTxInfo(t.chain.txinfo.CallTreeTxs))
 				_, err := traceCall(ctx, t, "trace_replayBlockTransactions", hexutil.EncodeUint64(uint64(info.Block)), []string{"trace", "stateDiff"})
 				return err
 			},
@@ -248,7 +257,7 @@ var TraceFilter = MethodTests{
 			Name:  "trace-filter-to-address",
 			About: "filters a range for frames calling the call tree's target",
 			Run: func(ctx context.Context, t *T) error {
-				info := t.chain.preAmsterdam(t.chain.txinfo.CallTree)
+				info := t.chain.preAmsterdam(asTxInfo(t.chain.txinfo.CallTreeTxs))
 				tx := t.chain.transaction(info)
 				_, err := traceCall(ctx, t, "trace_filter", map[string]any{
 					"fromBlock": hexutil.EncodeUint64(uint64(info.Block) - 5),
@@ -262,7 +271,7 @@ var TraceFilter = MethodTests{
 			Name:  "trace-filter-block-hash",
 			About: "selects one block by hash with the blockHash member",
 			Run: func(ctx context.Context, t *T) error {
-				info := t.chain.preAmsterdam(t.chain.txinfo.CallTree)
+				info := t.chain.preAmsterdam(asTxInfo(t.chain.txinfo.CallTreeTxs))
 				_, err := traceCall(ctx, t, "trace_filter", map[string]any{"blockHash": t.chain.GetBlock(int(info.Block)).Hash()})
 				return err
 			},
@@ -291,7 +300,7 @@ var TraceCall = MethodTests{
 			Name:  "trace-call-call-tree",
 			About: "simulates a mined call tree transaction as an unpriced call on its parent block",
 			Run: func(ctx context.Context, t *T) error {
-				info := t.chain.preAmsterdam(t.chain.txinfo.CallTree)
+				info := t.chain.preAmsterdam(asTxInfo(t.chain.txinfo.CallTreeTxs))
 				args := callArgs(t.chain, t.chain.transaction(info))
 				_, err := traceCall(ctx, t, "trace_call", args, []string{"trace"}, hexutil.EncodeUint64(uint64(info.Block)-1))
 				return err
@@ -301,7 +310,7 @@ var TraceCall = MethodTests{
 			Name:  "trace-call-state-diff",
 			About: "simulates a value transfer to a fresh account with stateDiff; the account is born with the value",
 			Run: func(ctx context.Context, t *T) error {
-				info := t.chain.preAmsterdam(t.chain.txinfo.CallTree)
+				info := t.chain.preAmsterdam(asTxInfo(t.chain.txinfo.CallTreeTxs))
 				from := t.chain.transaction(info)
 				args := callArgs(t.chain, from)
 				args["to"] = common.HexToAddress("0x00000000000000000000000000000000000c0de1")
@@ -315,7 +324,7 @@ var TraceCall = MethodTests{
 			Name:  "trace-call-create",
 			About: "simulates a creation whose initcode returns one byte of code",
 			Run: func(ctx context.Context, t *T) error {
-				info := t.chain.preAmsterdam(t.chain.txinfo.CallTree)
+				info := t.chain.preAmsterdam(asTxInfo(t.chain.txinfo.CallTreeTxs))
 				args := callArgs(t.chain, t.chain.transaction(info))
 				delete(args, "to")
 				// PUSH1 0xfe PUSH1 0 MSTORE8 PUSH1 1 PUSH1 0 RETURN
@@ -349,7 +358,7 @@ var TraceCallMany = MethodTests{
 			Name:  "trace-call-many-sequence",
 			About: "simulates two calls in sequence; the second runs on the state the first left",
 			Run: func(ctx context.Context, t *T) error {
-				info := t.chain.preAmsterdam(t.chain.txinfo.CallTree)
+				info := t.chain.preAmsterdam(asTxInfo(t.chain.txinfo.CallTreeTxs))
 				call := callArgs(t.chain, t.chain.transaction(info))
 				transfer := callArgs(t.chain, t.chain.transaction(info))
 				transfer["to"] = common.HexToAddress("0x00000000000000000000000000000000000c0de2")

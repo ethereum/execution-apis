@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"slices"
+	"strings"
 )
 
 // mergeAllOf recursively walks schema, merging every allOf it encounters into
@@ -15,8 +16,7 @@ import (
 //   - required:   concatenated and deduplicated.
 //   - all other fields: parent object wins.
 //
-// Component references must already be expanded. Resource-local self-references
-// validated by dereference are preserved.
+// The input must not contain any $ref entries; if one is found mergeAllOf panics.
 func mergeAllOf(schema object) object {
 	return mergeObject(schema)
 }
@@ -41,7 +41,15 @@ func mergeSlice(arr []any) []any {
 }
 
 func mergeObject(obj object) object {
-	if ref, ok := obj["$ref"].(string); ok && ref != "#" {
+	if ref, ok := obj["$ref"].(string); ok {
+		// Absolute-URI refs survive dereference by design (see dereference.go).
+		if !strings.HasPrefix(ref, "#") {
+			out := make(object, len(obj))
+			for k, v := range obj {
+				out[k] = v
+			}
+			return out
+		}
 		panic(fmt.Sprintf("mergeObject: unexpected $ref %q (dereference input first)", ref))
 	}
 

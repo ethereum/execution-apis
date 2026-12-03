@@ -2,16 +2,18 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const {forDisplay} = require('./docs-spec.cjs');
 
-test('recursive resources become labeled display nodes without mutating validation input', () => {
-  const input = {$id: 'https://example.org/vm', type: 'object', properties: {sub: {anyOf: [{$ref: '#'}, {type: 'null'}]}}};
+test('recursive resources become titled display nodes without mutating validation input', () => {
+  const id = 'https://example.org/vm';
+  const input = {$id: id, title: 'VM trace', type: 'object', properties: {sub: {anyOf: [{$ref: id}, {type: 'null'}]}}};
   const output = forDisplay(input);
-  assert.equal(input.properties.sub.anyOf[0].$ref, '#');
+  assert.equal(input.properties.sub.anyOf[0].$ref, id);
   assert.equal(output.properties.sub.anyOf[0].type, 'object');
-  assert.match(output.properties.sub.anyOf[0].description, /https:\/\/example.org\/vm/);
+  assert.equal(output.properties.sub.anyOf[0].title, 'VM trace');
+  assert.match(output.properties.sub.anyOf[0].description, /Recursive reference to the "VM trace" schema/);
   assert.deepEqual(output.properties.sub.anyOf[1], {type: 'null'});
 });
-test('unscoped recursion fails and ordinary references are preserved', () => {
-  assert.throws(() => forDisplay({$ref: '#'}), /Unscoped/);
+test('a reference to an unknown $id fails and fragment references are preserved', () => {
+  assert.throws(() => forDisplay({$ref: 'https://example.org/missing'}), /No schema with \$id/);
   assert.deepEqual(forDisplay({$ref: '#/components/schemas/Value'}), {$ref: '#/components/schemas/Value'});
 });
 
@@ -68,7 +70,7 @@ test('actual generated trace pages retain array, variant fields and localization
   const get = pages.find(page => page.methodName === 'trace_get').markdown;
   assert.doesNotMatch(get, /TraceRewardAction/);
   const call = pages.find(page => page.methodName === 'trace_call').markdown;
-  assert.match(call, /Recursive instance of \[?https:\/\/ethereum.github.io\/execution-apis\/schemas\/trace-vm.json/);
+  assert.match(call, /Recursive reference to the "Recursive VM execution trace" schema/);
   // The block parameter may name a blockHash (EIP-1898); envelope frames carry no localization.
   assert.doesNotMatch(call.split('## Result')[1], /\*\*blockHash\*\*/);
   for (const field of ['chainId', 'authorizationList', 'blobVersionedHashes', 'maxFeePerBlobGas']) {
@@ -92,7 +94,7 @@ test('actual generated trace pages retain array, variant fields and localization
 });
 
 test('projection preserves examples as data', () => {
-  const example = {oneOf: [{$ref: '#'}], type: 'array', items: {const: 'value'}};
+  const example = {oneOf: [{$ref: 'https://example.org/missing'}], type: 'array', items: {const: 'value'}};
   const doc = {methods: [{params: [], result: {schema: {type: 'object'}}, examples: [example]}]};
   assert.deepEqual(documentForDisplay(doc).methods[0].examples, [example]);
 });
