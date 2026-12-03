@@ -78,6 +78,11 @@ function forDisplay(schema, titles = recursionTitles(schema)) {
     return {title: schema.title, description: schema.description, [union]: branches};
   }
   const out = {...schema};
+  // A branch may forbid the members its shared schema describes.
+  if (out.maxProperties === 0) {
+    delete out.properties;
+    delete out.patternProperties;
+  }
   // JSON Schema permits const/enum without type; the renderer does not.
   const literal = out.const ?? out.enum?.[0];
   if (!out.type && literal !== undefined && (out.const !== undefined || out.enum.every(value => typeof value === typeof literal))) {

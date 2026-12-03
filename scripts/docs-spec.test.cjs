@@ -16,6 +16,17 @@ test('a reference to an unknown $id fails and fragment references are preserved'
   assert.throws(() => forDisplay({$ref: 'https://example.org/missing'}), /No schema with \$id/);
   assert.deepEqual(forDisplay({$ref: '#/components/schemas/Value'}), {$ref: '#/components/schemas/Value'});
 });
+test('a branch that allows no members shows none of the shared ones', () => {
+  const slots = {'^0x[0-9a-f]{64}$': {type: 'object'}};
+  const schema = {
+    type: 'object',
+    properties: {storage: {type: 'object', patternProperties: slots}},
+    oneOf: [{title: 'Deleted', properties: {storage: {maxProperties: 0}}}, {title: 'Kept'}],
+  };
+  const [deleted, kept] = forDisplay(schema).oneOf;
+  assert.equal(deleted.properties.storage.patternProperties, undefined);
+  assert.deepEqual(kept.properties.storage.patternProperties, slots);
+});
 
 const fs = require('node:fs');
 const os = require('node:os');
