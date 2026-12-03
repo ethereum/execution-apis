@@ -10,6 +10,7 @@ import (
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/common/hexutil"
 	"github.com/ethereum/go-ethereum/core/types"
+	"github.com/ethereum/go-ethereum/crypto"
 	"github.com/ethereum/go-ethereum/params"
 	"github.com/ethereum/go-ethereum/rpc"
 )
@@ -61,6 +62,18 @@ func callArgs(c *Chain, tx *types.Transaction) map[string]any {
 		"value": (*hexutil.Big)(tx.Value()),
 		"input": hexutil.Bytes(tx.Data()),
 	}
+}
+
+// firstTxBefore returns the first transaction of the last block before fork
+// that has any. Its nonce is the sender's nonce in the parent block's state.
+func (c *Chain) firstTxBefore(fork string) (*types.Transaction, *types.Block) {
+	for n := firstForkBlock(c, fork) - 1; n > 0; n-- {
+		block := c.GetBlock(int(n))
+		if txs := block.Transactions(); len(txs) > 0 {
+			return txs[0], block
+		}
+	}
+	panic("no transaction before " + fork)
 }
 
 func (c *Chain) transaction(info TxInfo) *types.Transaction {
@@ -335,6 +348,21 @@ var TraceCall = MethodTests{
 			},
 		},
 		{
+			Name:  "trace-call-create-vm-trace",
+			About: "simulates a creation whose initcode runs CREATE, with vmTrace; the CREATE cost includes the gas given to the child",
+			Run: func(ctx context.Context, t *T) error {
+				info := t.chain.preAmsterdam(asTxInfo(t.chain.txinfo.CallTreeTxs))
+				args := callArgs(t.chain, t.chain.transaction(info))
+				delete(args, "to")
+				// PUSH10 <child initcode> PUSH1 0 MSTORE PUSH1 10 PUSH1 22 PUSH1 0 CREATE POP STOP,
+				// where the child initcode is PUSH1 0xfe PUSH1 0 MSTORE8 PUSH1 1 PUSH1 0 RETURN.
+				args["input"] = hexutil.Bytes(hexutil.MustDecode("0x6960fe60005360016000f3600052600a60166000f05000"))
+				args["value"] = (*hexutil.Big)(new(big.Int))
+				_, err := traceCall(ctx, t, "trace_call", args, []string{"vmTrace"}, hexutil.EncodeUint64(uint64(info.Block)-1))
+				return err
+			},
+		},
+		{
 			Name:  "trace-call-amsterdam-state-gas",
 			About: "reports execution gas and state gas separately for an Amsterdam storage write",
 			Run: func(ctx context.Context, t *T) error {
@@ -366,6 +394,32 @@ var TraceCallMany = MethodTests{
 				transfer["value"] = (*hexutil.Big)(big.NewInt(params.GWei))
 				calls := []any{[]any{call, []string{"trace"}}, []any{transfer, []string{"trace", "stateDiff"}}}
 				_, err := traceCall(ctx, t, "trace_callMany", calls, hexutil.EncodeUint64(uint64(info.Block)-1))
+				return err
+			},
+		},
+		{
+			Name:  "trace-call-many-selfdestruct-storage",
+			About: "before Cancun, deploys a contract with two nonzero slots, then writes one, reads the other and self-destructs it; the deleted account reports storage {}",
+			Run: func(ctx context.Context, t *T) error {
+				tx, block := t.chain.firstTxBefore("Cancun")
+				sender, err := types.Sender(types.LatestSigner(t.chain.config), tx)
+				if err != nil {
+					return err
+				}
+				// Initcode: slot 0 = 0x2a, slot 1 = 0x2b, then return the 11-byte runtime
+				// that follows it. Runtime: slot 0 = 7, SLOAD slot 1, SELFDESTRUCT to the caller.
+				deploy := map[string]any{
+					"from":  sender,
+					"gas":   hexutil.Uint64(200_000),
+					"input": hexutil.Bytes(hexutil.MustDecode("0x602a600055602b600155600b8060156000396000f360076000556001545033ff")),
+				}
+				destroy := map[string]any{
+					"from": sender,
+					"to":   crypto.CreateAddress(sender, tx.Nonce()),
+					"gas":  hexutil.Uint64(100_000),
+				}
+				calls := []any{[]any{deploy, []string{"trace", "stateDiff"}}, []any{destroy, []string{"trace", "stateDiff"}}}
+				_, err = traceCall(ctx, t, "trace_callMany", calls, hexutil.EncodeUint64(block.NumberU64()-1))
 				return err
 			},
 		},
