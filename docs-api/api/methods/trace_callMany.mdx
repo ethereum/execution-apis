@@ -167,7 +167,7 @@ import { useState } from 'react';
 
                           Chain ID on which this transaction is valid
 
-                          *Match pattern:* `^0x(0|[1-9a-f][0-9a-f]*)$`
+                          *Match pattern:* `^0x(0|[1-9a-f][0-9a-f]{0,63})$`
 
                           ***
 
@@ -175,7 +175,7 @@ import { useState } from 'react';
 
                           nonce
 
-                          *Match pattern:* `^0x(0|[1-9a-f][0-9a-f]*)$`
+                          *Match pattern:* `^0x(0|[1-9a-f][0-9a-f]{0,15})$`
 
                           ***
 
@@ -983,7 +983,7 @@ import { useState } from 'react';
 
                   Code
 
-                  *Match pattern:* `^0x[0-9a-f]*$`
+                  *Match pattern:* `^0x([0-9a-f]{2})*$`
 
                   ***
 
@@ -1139,7 +1139,7 @@ import { useState } from 'react';
 
                     * **feeRecipient** `string`
 
-                      Address set by the proposer/builder to receive priority fees. Often matches the block header `feeRecipient` field but is not the COINBASE EVM opcode.
+                      Coinbase of the simulated block. The block's `miner` field and the COINBASE opcode return it, and it receives the priority fees. It can differ from the fee recipient that a validator registers outside the protocol.
 
                       *Match pattern:* `^0x[0-9a-fA-F]{40}$`
 
@@ -1203,9 +1203,9 @@ import { useState } from 'react';
 
                           * **amount** `string` *required*
 
-                            value contained in withdrawal
+                            value contained in withdrawal, in Gwei
 
-                            *Match pattern:* `^0x(0|[1-9a-f][0-9a-f]{0,63})$`
+                            *Match pattern:* `^0x(0|[1-9a-f][0-9a-f]{0,15})$`
 
                             ***
 
@@ -1309,7 +1309,7 @@ import { useState } from 'react';
 
                             Code
 
-                            *Match pattern:* `^0x[0-9a-f]*$`
+                            *Match pattern:* `^0x([0-9a-f]{2})*$`
 
                             ***
 
@@ -1487,7 +1487,7 @@ import { useState } from 'react';
 
                     * **feeRecipient** `string`
 
-                      Address set by the proposer/builder to receive priority fees. Often matches the block header `feeRecipient` field but is not the COINBASE EVM opcode.
+                      Coinbase of the simulated block. The block's `miner` field and the COINBASE opcode return it, and it receives the priority fees. It can differ from the fee recipient that a validator registers outside the protocol.
 
                       *Match pattern:* `^0x[0-9a-fA-F]{40}$`
 
@@ -1551,9 +1551,9 @@ import { useState } from 'react';
 
                           * **amount** `string` *required*
 
-                            value contained in withdrawal
+                            value contained in withdrawal, in Gwei
 
-                            *Match pattern:* `^0x(0|[1-9a-f][0-9a-f]{0,63})$`
+                            *Match pattern:* `^0x(0|[1-9a-f][0-9a-f]{0,15})$`
 
                             ***
 
@@ -1657,7 +1657,7 @@ import { useState } from 'react';
 
                             Code
 
-                            *Match pattern:* `^0x[0-9a-f]*$`
+                            *Match pattern:* `^0x([0-9a-f]{2})*$`
 
                             ***
 
@@ -1830,7 +1830,7 @@ import { useState } from 'react';
 
           * **feeRecipient** `string`
 
-            Address set by the proposer/builder to receive priority fees. Often matches the block header `feeRecipient` field but is not the COINBASE EVM opcode.
+            Coinbase of the simulated block. The block's `miner` field and the COINBASE opcode return it, and it receives the priority fees. It can differ from the fee recipient that a validator registers outside the protocol.
 
             *Match pattern:* `^0x[0-9a-fA-F]{40}$`
 
@@ -1894,9 +1894,9 @@ import { useState } from 'react';
 
                 * **amount** `string` *required*
 
-                  value contained in withdrawal
+                  value contained in withdrawal, in Gwei
 
-                  *Match pattern:* `^0x(0|[1-9a-f][0-9a-f]{0,63})$`
+                  *Match pattern:* `^0x(0|[1-9a-f][0-9a-f]{0,15})$`
 
                   ***
 
@@ -1984,11 +1984,11 @@ import { useState } from 'react';
 
             #### `TraceStateDiff` fields
 
-            Net committed state changes for this execution, comparing the execution endpoints. An account appears only if its balance, nonce, code, storage or existence changed. Existence means presence in the state trie: an existing EIP-161-empty account removed by touch-clearing is a deletion. + and - appear only when the account is born or dies; = marks an unchanged field and \* a changed field of an account that exists at both endpoints. A born account includes zero nonce and empty code creation markers and lists its nonzero post-state slots. A deleted account has empty storage or optional accurate old-slot - entries; account deletion implies all storage is wiped. Reverted EVM writes are absent; surviving transaction-level changes remain. callMany diffs are relative to each preceding post-state. Multiple authorization writes are reduced to their net effect, including nonce changes when final code equals initial code. An account absent at both endpoints has no account diff. The sender pays value, gasUsed times the effective gas price and blobGasUsed times the blob base fee; base and blob fees are burned or credited to a chain-defined collector, and the tip goes to the fee recipient. Block-level operations (EIP-4788 and EIP-2935 pre-block calls, withdrawals, EIP-7002 and EIP-7251 post-block calls, rewards) belong to no transaction's diff, so concatenated diffs do not reconstruct the block post-state.
+            Net committed state changes for this execution, comparing the execution endpoints. An account appears only if its balance, nonce, code, storage or existence changed. Existence means presence in the state trie: an existing EIP-161-empty account removed by touch-clearing is a deletion. + and - appear only when the account is born or dies; = marks an unchanged field and \* a changed field of an account that exists at both endpoints. A born account includes zero nonce and empty code creation markers and lists its nonzero post-state slots. A deleted account has empty storage, since account deletion wipes all storage. Reverted EVM writes are absent; surviving transaction-level changes remain. callMany diffs are relative to each preceding post-state. Multiple authorization writes are reduced to their net effect, including nonce changes when final code equals initial code. An account absent at both endpoints has no account diff. The sender pays value, gasUsed times the effective gas price and blobGasUsed times the blob base fee; base and blob fees are burned or credited to a chain-defined collector, and the tip goes to the fee recipient. Block-level operations (EIP-4788 and EIP-2935 pre-block calls, withdrawals, EIP-7002 and EIP-7251 post-block calls, rewards) belong to no transaction's diff, so concatenated diffs do not reconstruct the block post-state.
 
             **stateDiff** `object` *required*
 
-            Net committed state changes for this execution, comparing the execution endpoints. An account appears only if its balance, nonce, code, storage or existence changed. Existence means presence in the state trie: an existing EIP-161-empty account removed by touch-clearing is a deletion. + and - appear only when the account is born or dies; = marks an unchanged field and \* a changed field of an account that exists at both endpoints. A born account includes zero nonce and empty code creation markers and lists its nonzero post-state slots. A deleted account has empty storage or optional accurate old-slot - entries; account deletion implies all storage is wiped. Reverted EVM writes are absent; surviving transaction-level changes remain. callMany diffs are relative to each preceding post-state. Multiple authorization writes are reduced to their net effect, including nonce changes when final code equals initial code. An account absent at both endpoints has no account diff. The sender pays value, gasUsed times the effective gas price and blobGasUsed times the blob base fee; base and blob fees are burned or credited to a chain-defined collector, and the tip goes to the fee recipient. Block-level operations (EIP-4788 and EIP-2935 pre-block calls, withdrawals, EIP-7002 and EIP-7251 post-block calls, rewards) belong to no transaction's diff, so concatenated diffs do not reconstruct the block post-state.
+            Net committed state changes for this execution, comparing the execution endpoints. An account appears only if its balance, nonce, code, storage or existence changed. Existence means presence in the state trie: an existing EIP-161-empty account removed by touch-clearing is a deletion. + and - appear only when the account is born or dies; = marks an unchanged field and \* a changed field of an account that exists at both endpoints. A born account includes zero nonce and empty code creation markers and lists its nonzero post-state slots. A deleted account has empty storage, since account deletion wipes all storage. Reverted EVM writes are absent; surviving transaction-level changes remain. callMany diffs are relative to each preceding post-state. Multiple authorization writes are reduced to their net effect, including nonce changes when final code equals initial code. An account absent at both endpoints has no account diff. The sender pays value, gasUsed times the effective gas price and blobGasUsed times the blob base fee; base and blob fees are burned or credited to a chain-defined collector, and the tip goes to the fee recipient. Block-level operations (EIP-4788 and EIP-2935 pre-block calls, withdrawals, EIP-7002 and EIP-7251 post-block calls, rewards) belong to no transaction's diff, so concatenated diffs do not reconstruct the block post-state.
 
             ***
 
@@ -2596,11 +2596,11 @@ import { useState } from 'react';
 
                       #### `Deleted account` fields
 
-                      Present before and absent after; every field uses -. Storage may be empty or list accurate old slot values with -; deletion wipes all storage.
+                      Present before and absent after; every field uses -, and storage is empty, since deletion wipes all storage.
 
                       **^0x\[0-9a-fA-F]\{40}$** `object`
 
-                      Present before and absent after; every field uses -. Storage may be empty or list accurate old slot values with -; deletion wipes all storage.
+                      Present before and absent after; every field uses -, and storage is empty, since deletion wipes all storage.
 
                       ***
 
@@ -3146,19 +3146,119 @@ import { useState } from 'react';
 
                                 #### `storage` fields
 
-                                * **^0x\[0-9a-f]\{64}$** `object`
+                                * **^0x\[0-9a-f]\{64}$** `object or object`
+
+                                  * lists a nonzero post-state slot of a born account. \* changes a slot of an account that exists at both endpoints, with 32-byte from and to words, including zero words. Slots never use = or -.
 
                                   ***
 
                                   <div>
                                     <details>
                                       <summary>
-                                        Show `^0x[0-9a-f]{64}$` object
+                                        Show Option 1 `TraceStorageChange` object
                                       </summary>
 
-                                      #### `^0x[0-9a-f]{64}$` fields
+                                      #### `TraceStorageChange` fields
 
+                                      * lists a nonzero post-state slot of a born account. \* changes a slot of an account that exists at both endpoints, with 32-byte from and to words, including zero words. Slots never use = or -.
 
+                                      **^0x\[0-9a-f]\{64}$** `object`
+
+                                      * lists a nonzero post-state slot of a born account. \* changes a slot of an account that exists at both endpoints, with 32-byte from and to words, including zero words. Slots never use = or -.
+
+                                      ***
+
+                                      <div>
+                                        <details>
+                                          <summary>
+                                            Show `^0x[0-9a-f]{64}$` object
+                                          </summary>
+
+                                          #### `^0x[0-9a-f]{64}$` fields
+
+                                          * lists a nonzero post-state slot of a born account. \* changes a slot of an account that exists at both endpoints, with 32-byte from and to words, including zero words. Slots never use = or -.
+
+                                          - **+** `string` *required*
+
+                                            32 hex encoded bytes
+
+                                            *Match pattern:* `^0x[0-9a-f]{64}$`
+
+                                            ***
+
+                                          - **additionalProperties** `false`
+
+                                            ***
+                                        </details>
+                                      </div>
+                                    </details>
+                                  </div>
+
+                                  <div>
+                                    <details>
+                                      <summary>
+                                        Show Option 2 `TraceStorageChange` object
+                                      </summary>
+
+                                      #### `TraceStorageChange` fields
+
+                                      * lists a nonzero post-state slot of a born account. \* changes a slot of an account that exists at both endpoints, with 32-byte from and to words, including zero words. Slots never use = or -.
+
+                                      **^0x\[0-9a-f]\{64}$** `object`
+
+                                      * lists a nonzero post-state slot of a born account. \* changes a slot of an account that exists at both endpoints, with 32-byte from and to words, including zero words. Slots never use = or -.
+
+                                      ***
+
+                                      <div>
+                                        <details>
+                                          <summary>
+                                            Show `^0x[0-9a-f]{64}$` object
+                                          </summary>
+
+                                          #### `^0x[0-9a-f]{64}$` fields
+
+                                          * lists a nonzero post-state slot of a born account. \* changes a slot of an account that exists at both endpoints, with 32-byte from and to words, including zero words. Slots never use = or -.
+
+                                          - **\*** `object` *required*
+
+                                            ***
+
+                                            <div>
+                                              <details>
+                                                <summary>
+                                                  Show `*` object
+                                                </summary>
+
+                                                #### `*` fields
+
+                                                * **from** `string` *required*
+
+                                                  32 hex encoded bytes
+
+                                                  *Match pattern:* `^0x[0-9a-f]{64}$`
+
+                                                  ***
+
+                                                * **to** `string` *required*
+
+                                                  32 hex encoded bytes
+
+                                                  *Match pattern:* `^0x[0-9a-f]{64}$`
+
+                                                  ***
+
+                                                * **additionalProperties** `false`
+
+                                                  ***
+                                              </details>
+                                            </div>
+
+                                          - **additionalProperties** `false`
+
+                                            ***
+                                        </details>
+                                      </div>
                                     </details>
                                   </div>
                               </details>
@@ -4969,16 +5069,16 @@ import { useState } from 'react';
                         <div>
                           <details>
                             <summary>
-                              Show Option 1 `sub` object
+                              Show Option 1 `Recursive VM execution trace` object
                             </summary>
 
-                            #### `sub` fields
+                            #### `Recursive VM execution trace` fields
 
-                            Recursive instance of [https://ethereum.github.io/execution-apis/schemas/trace-vm.json](https://ethereum.github.io/execution-apis/schemas/trace-vm.json). The child has the same schema as its parent resource; see the canonical OpenRPC schema for validation.
+                            Recursive reference to the "Recursive VM execution trace" schema. The child has the same schema as its parent; see the canonical OpenRPC schema for validation.
 
                             **sub** `object` *required*
 
-                            Recursive instance of [https://ethereum.github.io/execution-apis/schemas/trace-vm.json](https://ethereum.github.io/execution-apis/schemas/trace-vm.json). The child has the same schema as its parent resource; see the canonical OpenRPC schema for validation.
+                            Recursive reference to the "Recursive VM execution trace" schema. The child has the same schema as its parent; see the canonical OpenRPC schema for validation.
 
                             ***
 
