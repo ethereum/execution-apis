@@ -52,6 +52,30 @@ func TestExactIntegerBounds(t *testing.T) {
 	}
 }
 
+func TestExactErrorData(t *testing.T) {
+	data := `{"openrpc":"1.2.4","info":{"title":"t","version":"1"},"methods":[{"name":"example","params":[],"result":{"name":"Result","schema":{}},"errors":[{"code":3,"message":"m","data":{"type":"integer","maximum":18446744073709551615}}]}]}`
+	s, err := LoadString("spec.json", data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		data  string
+		valid bool
+	}{
+		{"18446744073709551615", true},
+		{"18446744073709551616", false},
+	} {
+		checker := NewChecker(s)
+		if err := checker.Request([]byte(`{"jsonrpc":"2.0","id":1,"method":"example","params":[]}`)); err != nil {
+			t.Fatal(err)
+		}
+		err := checker.Response([]byte(`{"jsonrpc":"2.0","id":1,"error":{"code":3,"message":"m","data":` + tc.data + `}}`))
+		if (err == nil) != tc.valid {
+			t.Fatalf("%s: valid=%v, got %v", tc.data, tc.valid, err)
+		}
+	}
+}
+
 func TestCheckerRejectsTrailingData(t *testing.T) {
 	data := `{"openrpc":"1.2.4","info":{"title":"t","version":"1"},"methods":[{"name":"example","params":[],"result":{"name":"Result","schema":{}}}]}`
 	s, err := LoadString("spec.json", data)

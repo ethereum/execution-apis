@@ -162,7 +162,7 @@ func (c *Checker) checkError(m *methodSchema, err *jsonrpcError) error {
 		return errors.New("missing error.data field in response")
 	}
 	var data any
-	if e := json.Unmarshal(err.Data, &data); e != nil {
+	if e := decodeJSON(err.Data, &data); e != nil {
 		return fmt.Errorf("invalid error.data: %v", e)
 	}
 	url := fmt.Sprintf("#/methods/%d/errors/%d/data", m.index, errSchema.index)
