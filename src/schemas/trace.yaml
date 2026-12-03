@@ -686,12 +686,6 @@ TraceStorageChange:
     additionalProperties: false
   - type: object
     required:
-    - '-'
-    properties:
-      '-': *id010
-    additionalProperties: false
-  - type: object
-    required:
     - '*'
     properties:
       '*':
@@ -705,9 +699,8 @@ TraceStorageChange:
         additionalProperties: false
     additionalProperties: false
   description: '+ lists a nonzero post-state slot of a born account. * changes a slot of an account that
-    exists at both endpoints, with 32-byte from and to words, including zero words. Slots never use =.
-    A deleted account may optionally list old slot values with -; account deletion implies all storage is
-    wiped whether or not slots are listed.'
+    exists at both endpoints, with 32-byte from and to words, including zero words. Slots never use =
+    or -.'
   title: TraceStorageChange
 TraceAccountDiff:
   type: object
@@ -742,8 +735,8 @@ TraceAccountDiff:
         patternProperties:
           ^0x[0-9a-f]{64}$: *born
   - title: Deleted account
-    description: Present before and absent after; every field uses -. Storage may be empty or list
-      accurate old slot values with -; deletion wipes all storage.
+    description: Present before and absent after; every field uses -, and storage is empty, since
+      deletion wipes all storage.
     properties:
       balance: &died
         type: object
@@ -751,8 +744,7 @@ TraceAccountDiff:
       nonce: *died
       code: *died
       storage:
-        patternProperties:
-          ^0x[0-9a-f]{64}$: *died
+        maxProperties: 0
   - title: Existing account
     description: Present at both endpoints; fields use = or *, slots use *, and at least one value changed.
     properties:
@@ -791,7 +783,7 @@ TraceStateDiff:
     deletion. + and - appear only when the account is born or dies; = marks an unchanged field and *
     a changed field of an account that exists at both endpoints. A born account includes zero nonce and
     empty code creation markers and lists its nonzero post-state slots. A deleted account has empty
-    storage or optional accurate old-slot - entries; account deletion implies all storage is wiped.
+    storage, since account deletion wipes all storage.
     Reverted EVM writes are absent; surviving
     transaction-level changes remain. callMany diffs are relative to each preceding post-state.
     Multiple authorization writes are reduced to their net effect, including nonce changes when final

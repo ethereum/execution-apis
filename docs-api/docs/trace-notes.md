@@ -436,10 +436,9 @@ balance, nonce, code, storage or existence changed. Existence means presence in 
 an existing EIP-161-empty account removed by touch-clearing is a deletion. `+` and `-` appear only
 when the account is born or dies. Slots of an account that exists at both endpoints use `*` with
 32-byte words, including zero words; slots never use `=`. A born account lists its nonzero
-post-state slots as `+`. A deleted account may report `storage: {}` or accurate optional old-slot
-values with `-`; account deletion implies that all storage is wiped in either case. OpenEthereum
-3.3.5 reports such entries when earlier uncommitted calls wrote a slot. Enumeration is optional and
-callers must not treat the listed slots as exhaustive. Multiple EIP-7702 authorizations may restore
+post-state slots as `+`. A deleted account reports `storage: {}`, since account deletion wipes all
+storage; it lists no old slot values with `-`. OpenEthereum 3.3.5 listed them for slots that earlier
+calls of the same `trace_callMany` bundle or block had written, and not for others. Multiple EIP-7702 authorizations may restore
 the original code while changing nonce; only net code changes appear. Accepted authorization
 effects survive a later EVM revert. Accounts absent at both endpoints have no account diff even if
 created and destroyed. The sender pays value, `gasUsed` times the effective price and
