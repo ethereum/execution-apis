@@ -104,6 +104,21 @@ test('actual generated trace pages retain array, variant fields and localization
   assert.equal(JSON.stringify(input), before);
 });
 
+test('the projected document keeps no recursive $ref, which the docs build would fetch', () => {
+  const display = documentForDisplay(JSON.parse(fs.readFileSync(path.join(__dirname, '../openrpc.json'))));
+  const refs = [];
+  const walk = value => {
+    if (Array.isArray(value)) value.forEach(walk);
+    else if (value !== null && typeof value === 'object') {
+      if (typeof value.$ref === 'string' && !value.$ref.startsWith('#')) refs.push(value.$ref);
+      Object.values(value).forEach(walk);
+    }
+  };
+  display.methods.forEach(method => walk([method.params, method.result, method.errors]));
+  assert.deepEqual(refs, []);
+  assert.ok(display.methods.some(method => method.name === 'debug_traceCall'));
+});
+
 test('projection preserves examples as data', () => {
   const example = {oneOf: [{$ref: 'https://example.org/missing'}], type: 'array', items: {const: 'value'}};
   const doc = {methods: [{params: [], result: {schema: {type: 'object'}}, examples: [example]}]};
