@@ -488,13 +488,14 @@ null.
 
 ## Schema rendering and tests
 
-The VM schema has its own JSON Schema resource identity and a local self-reference, so nested
-execution receives the same validation as the root. Build tooling preserves that bounded
-self-reference while still rejecting cyclic component expansion.
+The VM schema has its own `$id` and refers to itself by that absolute URI, as `CallFrame` does, so
+nested execution receives the same validation as the root. Build tooling keeps an absolute `$ref`
+that names an embedded `$id` and still rejects cyclic component expansion.
 
 `openrpc.json` retains the recursive `vmTrace` schema and is the validation artifact. The
 documentation renderer currently cannot expand recursive schemas. Its generated `docs-openrpc.json`
-display input replaces resource-local self references with labeled recursive object descriptions.
+display input replaces each `$ref` to an embedded `$id` with a recursive object description titled
+after its target.
 It also materializes shared object fields in union branches and labels array-item variants for the
 renderer. Different item variants may coexist in one array; the display wrappers are not an
 equivalent validation schema. This artifact must not be used for conformance validation.
