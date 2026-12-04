@@ -361,11 +361,16 @@ FrameResult:
           message:
             type: string
             pattern: "^execution reverted.*"
-        required: [code, message]
+          data:
+            title: Raw EVM revert data
+            $ref: '#/components/schemas/bytes'
+        required: [code, message, data]
+        additionalProperties: false
       - type: object
         properties:
           code:
             const: -32015
           message:
             type: string
-            pattern: "^vm execution error.*"
+        required: [code, message]
+        additionalProperties: false

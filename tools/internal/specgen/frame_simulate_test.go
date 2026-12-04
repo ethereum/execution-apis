@@ -47,7 +47,7 @@ func TestFrameSimulateAPIs(t *testing.T) {
 		switch variant {
 		case "failure", "atomic rollback":
 			result["status"], result["returnData"] = "0x0", "0xdead"
-			result["error"] = object{"code": 3, "message": "execution reverted"}
+			result["error"] = object{"code": 3, "message": "execution reverted", "data": "0xdead"}
 			frame["status"], frame["gasUsed"], frame["stateGasUsed"], frame["returnData"], frame["error"] = "0x0", "0x100", "0x0", "0xdead", result["error"]
 			if variant == "atomic rollback" {
 				result["frameResults"] = []any{

@@ -47,7 +47,7 @@ func TestFrameReadAPIs(t *testing.T) {
 	for _, method := range []string{"eth_getTransactionByHash", "eth_getTransactionByBlockHashAndIndex", "eth_getTransactionByBlockNumberAndIndex"} {
 		tests = append(tests, testCase{"mined", method, mined, true}, testCase{"not found", method, nil, true})
 		if method != "eth_getTransactionByBlockHashAndIndex" {
-			tests = append(tests, testCase{"pending", method, pending, false})
+			tests = append(tests, testCase{"pending", method, pending, method == "eth_getTransactionByHash"})
 		}
 		keyed := maps.Clone(mined)
 		keyed["nonceKeys"], keyed["nonce"] = []any{"0x1", "0x2"}, "0x0"
