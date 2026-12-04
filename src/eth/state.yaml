@@ -60,6 +60,10 @@
         value: '0x0000000000000000000000000000000000000000000000000000000000000000'
 - name: eth_getStorageValues
   summary: Returns the values of multiple storage slots for multiple accounts in a single request.
+  description: |
+    A request with no storage key is invalid: an empty object, or an object
+    whose lists of keys are all empty. For such a request, clients MUST return
+    the `-32602: Invalid params` error.
   params:
     - name: Requests
       required: true
