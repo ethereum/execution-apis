@@ -64,8 +64,7 @@
         }
       ],
       "maxPriorityFeePerGas": "0x1",
-      "maxFeePerGas": "0x2",
-      "maxFeePerBlobGas": "0x0",
+      "maxFee": "0x2",
       "blobVersionedHashes": [],
       "blockHash": "0xd226371d0b1551adb03fb52b71f08e3e11247fe9b1af994768af8cdaa8e7dcd7",
       "blockNumber": "0x36",

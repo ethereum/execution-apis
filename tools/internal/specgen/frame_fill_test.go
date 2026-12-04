@@ -96,7 +96,7 @@ func TestFrameFillAPIs(t *testing.T) {
 		case "missing nonce":
 			delete(tx, "nonce")
 		case "missing fee":
-			delete(tx, "maxFeePerGas")
+			delete(tx, "maxFee")
 		case "missing execution gas":
 			delete(frame, "executionGas")
 		case "missing state gas":

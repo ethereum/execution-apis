@@ -57,7 +57,7 @@ func TestFrameCallAPIs(t *testing.T) {
 				delete(request, "nonce")
 			}
 			if variant == "invalid nonce keys" {
-				request["nonceKeys"], valid = []any{"0x0", "0x1"}, false
+				request["nonceKeys"], valid = []any{"0x1", "0x1"}, false
 			}
 			if variant == "unknown nonce sequence" {
 				request["nonceSeq"], valid = "0x0", false
@@ -103,7 +103,7 @@ func TestFrameCallAPIs(t *testing.T) {
 			placeholder["signature"] = "0x00" + strings.Repeat("11", 64)
 			request["signatures"] = []any{placeholder}
 			request["chainId"], request["nonce"] = "0x1", "0x0"
-			request["maxPriorityFeePerGas"], request["maxFeePerGas"], request["maxFeePerBlobGas"] = "0x0", "0x0", "0x0"
+			request["maxPriorityFeePerGas"], request["maxFee"] = "0x0", "0x0"
 			request["blobVersionedHashes"] = []any{}
 			frame["flags"], frame["target"], frame["value"], frame["data"] = "0x3", nil, "0x0", "0x"
 			if variant == "signed incomplete envelope" {

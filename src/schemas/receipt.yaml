@@ -160,7 +160,7 @@ ReceiptInfo:
         $ref: '#/components/schemas/FrameReceipt'
     effectiveGasPrice:
       title: effective gas price
-      description: The actual value per gas deducted from the sender's account. Before EIP-1559, this is equal to the transaction's gas price. After, it is equal to baseFeePerGas + min(maxFeePerGas - baseFeePerGas, maxPriorityFeePerGas).
+      description: The actual value per gas deducted from the sender's account. Before EIP-1559, this is equal to the transaction's gas price. After, it is equal to baseFeePerGas + min(maxFeePerGas - baseFeePerGas, maxPriorityFeePerGas). For EIP-8141 transactions, it is the GASPRICE value defined by EIP-8141.
       $ref: '#/components/schemas/uint'
     blobGasPrice:
       title: blob gas price

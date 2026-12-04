@@ -75,13 +75,13 @@ func TestGetTransactionCountNonceKeys(t *testing.T) {
 		keys  any
 		valid bool
 	}{
-		{"legacy key", []any{"0x0"}, true},
+		{"legacy nonce", []any{}, true},
+		{"zero key", []any{"0x0"}, true},
 		{"single key", []any{"0x1"}, true},
 		{"multiple keys", []any{"0x1", "0x2"}, true},
 		{"maximum key", []any{"0x" + strings.Repeat("f", 64)}, true},
-		{"empty keys", []any{}, false},
 		{"duplicate keys", []any{"0x1", "0x1"}, false},
-		{"mixed zero key", []any{"0x0", "0x1"}, false},
+		{"zero key with other keys", []any{"0x0", "0x1"}, true},
 		{"padded key", []any{"0x01"}, false},
 		{"oversized key", []any{"0x1" + strings.Repeat("0", 64)}, false},
 		{"numeric key", []any{1}, false},

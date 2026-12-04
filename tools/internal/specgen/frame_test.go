@@ -33,7 +33,7 @@ func TestFrameComponents(t *testing.T) {
 	}
 	frame := `{"mode":"0x1","flags":"0x3","target":null,"executionGas":"0x10000","stateGas":"0x0","value":"0x0","data":"0x"}`
 	signature := `{"scheme":"0x0","signer":null,"msg":null,"signature":"0xabcd"}`
-	envelope := `{"type":"0x6","chainId":"0x1","nonce":"0x0","from":"0x1111111111111111111111111111111111111111","frames":[` + frame + `],"signatures":[],"maxPriorityFeePerGas":"0x1","maxFeePerGas":"0x2","maxFeePerBlobGas":"0x0","blobVersionedHashes":[]}`
+	envelope := `{"type":"0x6","chainId":"0x1","nonce":"0x0","from":"0x1111111111111111111111111111111111111111","frames":[` + frame + `],"signatures":[],"maxPriorityFeePerGas":"0x1","maxFee":"0x2","blobVersionedHashes":[]}`
 	type testCase struct {
 		name, schema, input string
 		valid               bool
@@ -82,22 +82,24 @@ func TestFrameComponents(t *testing.T) {
 		{"malformed state gas", "Frame", strings.ReplaceAll(frame, `"stateGas":"0x0"`, `"stateGas":0`), false},
 		{"malformed calldata", "Frame", strings.ReplaceAll(frame, `"data":"0x"`, `"data":"0xzz"`), false},
 		{"short blob hash", "Transaction8141Unsigned", strings.ReplaceAll(envelope, `"blobVersionedHashes":[]`, `"blobVersionedHashes":["0x01"]`), false},
-		{"nested fees", "Transaction8141Unsigned", strings.ReplaceAll(envelope, `"maxPriorityFeePerGas":"0x1","maxFeePerGas":"0x2","maxFeePerBlobGas":"0x0"`, `"fees":{"maxPriorityFeePerGas":"0x1","maxFeePerGas":"0x2","maxFeePerBlobGas":"0x0"}`), false},
+		{"nested fees", "Transaction8141Unsigned", strings.ReplaceAll(envelope, `"maxPriorityFeePerGas":"0x1","maxFee":"0x2"`, `"fees":{"maxFee":"0x2","maxPriorityFeePerGas":"0x1"}`), false},
+		{"per-gas fee caps", "Transaction8141Unsigned", strings.ReplaceAll(envelope, `"maxFee":"0x2"`, `"maxFeePerGas":"0x2","maxFeePerBlobGas":"0x0"`), false},
 		{"64 frames", "Transaction8141Unsigned", strings.ReplaceAll(envelope, frame, strings.TrimSuffix(strings.Repeat(frame+",", 64), ",")), true},
 		{"byte type", "Transaction8141Unsigned", strings.ReplaceAll(envelope, `"type":"0x6"`, `"type":"0x06"`), false},
-		{"blob envelope", "Transaction8141Unsigned", strings.ReplaceAll(strings.ReplaceAll(envelope, `"blobVersionedHashes":[]`, `"blobVersionedHashes":["0x01`+strings.Repeat("0", 62)+`"]`), `"maxFeePerBlobGas":"0x0"`, `"maxFeePerBlobGas":"0x1"`), true},
+		{"blob envelope", "Transaction8141Unsigned", strings.ReplaceAll(envelope, `"blobVersionedHashes":[]`, `"blobVersionedHashes":["0x01`+strings.Repeat("0", 62)+`"]`), true},
 	}
 	for _, tc := range []struct {
 		name, fields string
 		valid        bool
 	}{
-		{"legacy domain", `"nonceKeys":["0x0"],"nonce":"0x0"`, true},
+		{"legacy domain", `"nonceKeys":[],"nonce":"0x0"`, true},
+		{"zero key", `"nonceKeys":["0x0"],"nonce":"0x0"`, true},
 		{"multiple domains", `"nonceKeys":["0x1","0x10"],"nonce":"0x2"`, true},
 		{"maximum key", `"nonceKeys":["0x` + strings.Repeat("f", 64) + `"],"nonce":"0xfffffffffffffffe"`, true},
 		{"missing keyed nonce", `"nonceKeys":["0x1"]`, false},
-		{"empty keys", `"nonceKeys":[],"nonce":"0x0"`, false},
 		{"duplicate keys", `"nonceKeys":["0x1","0x1"],"nonce":"0x0"`, false},
-		{"mixed legacy domain", `"nonceKeys":["0x0","0x1"],"nonce":"0x0"`, false},
+		{"zero key with other keys", `"nonceKeys":["0x0","0x1"],"nonce":"0x0"`, true},
+		{"single-use keys", `"nonceKeys":["0x1"],"nonce":"0xffffffffffffffff"`, true},
 		{"null keys", `"nonceKeys":null,"nonce":"0x0"`, false},
 		{"scalar key", `"nonceKeys":"0x1","nonce":"0x0"`, false},
 		{"numeric key", `"nonceKeys":[1],"nonce":"0x0"`, false},
@@ -120,7 +122,7 @@ func TestFrameComponents(t *testing.T) {
 		input := strings.Replace(envelope, `"nonce":"0x0"`, `"nonceKeys":[`+strings.Join(keys, ",")+`],"nonce":"0x0"`, 1)
 		tests = append(tests, testCase{strconv.Itoa(count) + " nonce keys", "Transaction8141Unsigned", input, count == 16})
 	}
-	for _, field := range []string{"chainId", "maxFeePerGas", "maxPriorityFeePerGas", "maxFeePerBlobGas"} {
+	for _, field := range []string{"chainId", "maxFee", "maxPriorityFeePerGas"} {
 		var input map[string]any
 		if err := json.Unmarshal([]byte(envelope), &input); err != nil {
 			t.Fatal(err)

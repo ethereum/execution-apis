@@ -129,8 +129,7 @@ Transaction8141Unsigned:
     - from
     - frames
     - maxPriorityFeePerGas
-    - maxFeePerGas
-    - maxFeePerBlobGas
+    - maxFee
   properties:
     type:
       title: type
@@ -142,22 +141,16 @@ Transaction8141Unsigned:
       $ref: '#/components/schemas/uint'
     nonce:
       title: nonce
-      description: Sender account nonce, or the shared nonce_seq for the selected nonceKeys under EIP-8250. Must match each selected domain's current sequence and be less than 0xffffffffffffffff.
+      description: Sender account nonce, or the nonce_seq shared by the selected nonceKeys under EIP-8250. Must match each selected domain's current sequence and be less than 0xffffffffffffffff. With nonempty nonceKeys, 0xffffffffffffffff instead requires every selected key to be unused and consumes each key permanently.
       $ref: '#/components/schemas/uint64'
     nonceKeys:
       title: nonce keys
-      description: EIP-8250 nonce domains, in strictly increasing numeric order. The single key 0x0 selects the legacy account nonce; nonzero keys select independent sequences.
+      description: EIP-8250 nonce domains, in strictly increasing numeric order. An empty list selects the legacy account nonce; each key, including 0x0, selects an independent sequence.
       type: array
-      minItems: 1
       maxItems: 16
       uniqueItems: true
       items:
         $ref: '#/components/schemas/uint256'
-      if:
-        contains:
-          enum: ['0x0']
-      then:
-        maxItems: 1
     from:
       title: from address
       description: Address of the transaction sender, which may differ from the fee payer.
@@ -180,13 +173,9 @@ Transaction8141Unsigned:
       title: max priority fee per gas
       description: Maximum priority fee per gas in wei.
       $ref: '#/components/schemas/uint'
-    maxFeePerGas:
-      title: max fee per gas
-      description: Maximum total fee per gas in wei, including the base fee and priority fee.
-      $ref: '#/components/schemas/uint'
-    maxFeePerBlobGas:
-      title: max fee per blob gas
-      description: Maximum fee in wei per blob gas. Must be zero when blobVersionedHashes is omitted or empty.
+    maxFee:
+      title: max fee
+      description: Maximum total fee in wei for all execution, state, and blob gas.
       $ref: '#/components/schemas/uint'
     blobVersionedHashes:
       title: blobVersionedHashes
@@ -774,6 +763,8 @@ GenericTransaction:
       title: max fee per blob gas
       description: The maximum total fee per gas the sender is willing to pay for blob gas in wei
       $ref: '#/components/schemas/uint'
+    maxFee:
+      $ref: '#/components/schemas/Transaction8141Unsigned/properties/maxFee'
     accessList:
       title: accessList
       description: EIP-2930 access list
