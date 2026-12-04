@@ -354,9 +354,8 @@
           to: '0x0100000000000000000000000000000000000000'
           value: '0x0'
           gas: '0x1a49e'
-          gasUsed: '0x1a49e'
+          gasUsed: '0x5208'
           input: '0x'
-          output: '0x'
 
 - name: debug_traceCall
   summary: Executes a call and returns its trace.
@@ -440,4 +439,3 @@
           gas: '0x1a49e'
           gasUsed: '0x5208'
           input: '0x'
-          output: '0x'
