@@ -446,6 +446,20 @@ var EthGetStorageValues = MethodTests{
 			},
 		},
 		{
+			Name:  "get-storage-values-empty-key-list",
+			About: "requests an address with an empty list of storage keys",
+			Run: func(ctx context.Context, t *T) error {
+				requests := map[common.Address][]common.Hash{
+					emitContract: {},
+				}
+				err := t.rpc.CallContext(ctx, nil, "eth_getStorageValues", requests, "latest")
+				if err == nil {
+					return fmt.Errorf("expected error for request without storage keys")
+				}
+				return nil
+			},
+		},
+		{
 			Name:  "get-storage-values-default-block",
 			About: "gets storage values with the block parameter omitted, which defaults to latest",
 			Run: func(ctx context.Context, t *T) error {
