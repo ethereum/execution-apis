@@ -387,12 +387,12 @@ also why a failed CREATE has no created-address match in `trace_filter`. Failure
 `Out of stack`, `Mutable Call In Static Context`, `Built-in failed` and `Out of bounds`. As in
 Parity and OpenEthereum, a code-deposit failure from Homestead (EIP-2), including code above the
 EIP-170 size limit, is `Out of gas`; before Homestead the creation succeeds with empty code and no
-deposit charge. Returned code starting with 0xEF (EIP-3541) is `Invalid code`. Beyond Parity,
+deposit charge. Returned code starting with `0xEF` (EIP-3541) is `Invalid code`. Beyond Parity,
 which reported an address collision as `Out of gas` and emitted no frame for a failed precheck, this
 specification distinguishes `Contract address collision`, `Nonce overflow`,
 `Insufficient balance for transfer` and `Max call depth exceeded`. EIP-3860 oversized initcode
 aborts the creating frame with `Out of gas`, as the EIP specifies. The designated invalid
-instruction 0xFE is an undefined opcode: it is omitted from `vmTrace` ops and its frame fails with
+instruction `0xFE` is an undefined opcode: it is omitted from `vmTrace` ops and its frame fails with
 `Bad instruction`. Clients may report other strings, which consumers treat as generic failure.
 `revertReason` is not defined by this specification; raw revert bytes live in `result.output`. The
 execution envelope carries root output, which cannot substitute for a nested frame's revert bytes.
