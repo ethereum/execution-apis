@@ -181,8 +181,10 @@ This method follows the same specification as [`engine_forkchoiceUpdatedV4`](./a
 For the following methods:
 
 - [`engine_newPayloadV5`](./amsterdam.md#engine_newpayloadv5)
-- [`engine_forkchoiceUpdatedV4`](./amsterdam.md#engine_forkchoiceupdatedv4)
 
 a validation **MUST** be added:
 
 1. Client software **MUST** return `-38005: Unsupported fork` error if the `timestamp` of payload is greater than or equal to the Bogota activation timestamp.
+
+For the [`engine_forkchoiceUpdatedV4`](./amsterdam.md#engine_forkchoiceupdatedv4) the following modification **MUST** be made:
+1. Return `-38005: Unsupported fork` if `payloadAttributes.timestamp` is greater than or equal to the Bogota activation timestamp.
