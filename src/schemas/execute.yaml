@@ -30,6 +30,7 @@ BlockStateCalls:
   title: Array of block state calls to be executed at specific, optional block/state.
   description: "The size of this array may be limited depending on the client as a DOS protection. 256 is a common/recommended limit as it is the same limit used by BLOCKHASH opcode."
   type: array
+  minItems: 1
   items:
     type: object
     properties:
