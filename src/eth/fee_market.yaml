@@ -145,7 +145,7 @@
       result:
         name: Fee history result
         value:
-          oldestblock: '0x10b52f'
+          oldestBlock: '0x10b52f'
           baseFeePerGas:
             - '0x3fa63a3f'
             - '0x37f999ee'
