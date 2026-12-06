@@ -248,6 +248,10 @@ StructLog:
         zero-padded 32-byte storage slot indices; values are the 32-byte stored
         values reflecting the post-execution state of the opcode at this step
         (i.e., for SSTORE, the value reflects the new value just written).
+        Each value is the slot's current value in the executing storage
+        context after the opcode at this step runs. After a frame reverts or
+        halts exceptionally, the value of a slot that the frame wrote is the
+        value after the rollback, not the value that the frame wrote.
 
         This field is only populated at SLOAD and SSTORE opcodes.
         At all other opcodes, this field MUST be absent (not an empty object).
