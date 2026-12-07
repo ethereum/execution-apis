@@ -72,11 +72,12 @@
       description: >-
         A monotonically increasing list of percentile values. For each block in
         the requested range, the transactions are sorted in ascending order by
-        effective tip per gas. The reward at percentile `p` is the effective tip
-        per gas of the first transaction in that order at which the gas used so
-        far, that transaction included, is at least `p / 100` of the gas used by
-        all transactions of the block, as their receipts record it. The
-        comparison is exact: neither `p` nor the threshold is rounded.
+        effective tip per gas. For a block with transactions, let `G` be the sum
+        of the gasUsed of the block's receipts. The threshold is `G * p / 100`,
+        computed in IEEE 754 binary64 arithmetic in that order and truncated to
+        an integer. The reward at percentile `p` is the effective tip per gas of
+        the first transaction in that order at which the gas used so far, that
+        transaction included, is at least the threshold.
       required: true
       schema:
         title: rewardPercentiles
