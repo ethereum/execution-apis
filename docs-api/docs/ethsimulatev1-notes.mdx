@@ -20,7 +20,7 @@ Unlike `eth_call`, `eth_simulateV1`'s calls are conducted inside blocks. We don'
 | sha3Uncles | Empty trie root |
 | withdrawals | Empty array |
 | uncles | Empty array |
-| blobBaseFee | When validation mode is true, blobBaseFee is calculated on what it should be according to EIP-4844 spec. When validation mode is false, the blobBaseFee is set to zero |
+| blobBaseFee | Calculated according to the EIP-4844 formula from the parent block's excess blob gas, regardless of whether validation mode is enabled |
 | number | Previous block number + 1 |
 | logsBloom | Calculated normally. The `traceTransfers` logs from `0xeeee...` are not part of the calculation |
 | receiptsRoot | Calculated normally |
