@@ -1,0 +1,3 @@
+// with validation on an Osaka block, a call with a gas limit above the EIP-7825 cap of 2^24 is an invalid transaction (-32602)
+>> {"jsonrpc":"2.0","id":1,"method":"eth_simulateV1","params":[{"blockStateCalls":[{"blockOverrides":{"baseFeePerGas":"0xf"},"stateOverrides":{"0xc000000000000000000000000000000000000000":{"balance":"0xe8d4a51000"}},"calls":[{"from":"0xc000000000000000000000000000000000000000","to":"0xc100000000000000000000000000000000000000","gas":"0x1000001","maxFeePerGas":"0x10"}]}],"validation":true,"returnFullTransactions":true},"0x30"]}
+<< {"jsonrpc":"2.0","id":1,"error":{"code":-32602,"message":"transaction gas limit too high (cap: 16777216, tx: 16777217)"}}
