@@ -265,7 +265,7 @@ GenericCallTransaction:
     gas:
       title: gas limit
       description: |-
-        Default: Remaining gas in the current block
+        Default: Remaining gas in the current block. From Osaka (EIP-7825) and from Amsterdam (EIP-8037), the eth_simulateV1 notes define the default.
       $ref: '#/components/schemas/uint64'
     value:
       title: value

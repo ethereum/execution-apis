@@ -8927,7 +8927,105 @@ the second call, so the hashes differ, and gives the same receiptsRoot and logsB
 				return nil
 			},
 		},
+		{
+			Name:  "ethSimulate-osaka-gas-cap-default-validation",
+			About: "with validation on an Osaka block, a call without gas gets the EIP-7825 cap of 2^24 as its gas limit",
+			Run: func(ctx context.Context, t *T) error {
+				return simulateOsakaGas(t, true, nil, []*hexutil.Uint64{nil}, []uint64{osakaTxGasCap})
+			},
+		},
+		{
+			Name:  "ethSimulate-osaka-gas-cap-default-remaining-validation",
+			About: "with validation on an Osaka block that has less than 2^24 gas, a call without gas gets the gas that the block has left",
+			Run: func(ctx context.Context, t *T) error {
+				return simulateOsakaGas(t, true, getUint64Ptr(1000000), []*hexutil.Uint64{nil, nil}, []uint64{1000000, 1000000 - 21000})
+			},
+		},
+		{
+			Name:  "ethSimulate-osaka-gas-cap-at-cap-validation",
+			About: "with validation on an Osaka block, a call with a gas limit of 2^24 succeeds",
+			Run: func(ctx context.Context, t *T) error {
+				return simulateOsakaGas(t, true, nil, []*hexutil.Uint64{getUint64Ptr(osakaTxGasCap)}, []uint64{osakaTxGasCap})
+			},
+		},
+		{
+			Name:  "ethSimulate-osaka-gas-cap-above-cap-validation-32602",
+			About: "with validation on an Osaka block, a call with a gas limit above the EIP-7825 cap of 2^24 is an invalid transaction (-32602)",
+			Run: func(ctx context.Context, t *T) error {
+				err := simulateOsakaGas(t, true, nil, []*hexutil.Uint64{getUint64Ptr(osakaTxGasCap + 1)}, nil)
+				var rpcErr rpc.Error
+				if !errors.As(err, &rpcErr) || rpcErr.ErrorCode() != -32602 {
+					return fmt.Errorf("expected error -32602 for gas above the cap, got %v", err)
+				}
+				return nil
+			},
+		},
+		{
+			Name:  "ethSimulate-osaka-gas-cap-above-cap",
+			About: "without validation on an Osaka block, the EIP-7825 cap does not apply and a call with a gas limit above 2^24 succeeds",
+			Run: func(ctx context.Context, t *T) error {
+				return simulateOsakaGas(t, false, nil, []*hexutil.Uint64{getUint64Ptr(osakaTxGasCap + 1)}, []uint64{osakaTxGasCap + 1})
+			},
+		},
 	},
+}
+
+const osakaTxGasCap = 1 << 24
+
+// simulateOsakaGas simulates one block of transfers on top of the first Osaka block,
+// one per entry of gas, and compares the gas limit of each transaction with wantGas.
+// The simulated block must be before Amsterdam, where EIP-8037 replaces the cap.
+func simulateOsakaGas(t *T, validation bool, blockGasLimit *hexutil.Uint64, gas []*hexutil.Uint64, wantGas []uint64) error {
+	calls := make([]TransactionArgs, len(gas))
+	for i := range gas {
+		calls[i] = TransactionArgs{
+			From:         &common.Address{0xc0},
+			To:           &common.Address{0xc1},
+			Gas:          gas[i],
+			MaxFeePerGas: (*hexutil.Big)(big.NewInt(16)),
+		}
+	}
+	params := ethSimulateOpts{
+		BlockStateCalls: []CallBatch{{
+			BlockOverrides: &BlockOverrides{
+				GasLimit:      blockGasLimit,
+				BaseFeePerGas: (*hexutil.Big)(big.NewInt(15)),
+			},
+			StateOverrides: &StateOverride{
+				common.Address{0xc0}: OverrideAccount{Balance: newRPCBalance(1000000000000)},
+			},
+			Calls: calls,
+		}},
+		Validation:             validation,
+		ReturnFullTransactions: true,
+	}
+	var res []struct {
+		Time         hexutil.Uint64 `json:"timestamp"`
+		Calls        []callResult   `json:"calls"`
+		Transactions []struct {
+			Gas hexutil.Uint64 `json:"gas"`
+		} `json:"transactions"`
+	}
+	config := t.chain.Config()
+	base := hexutil.Uint64(t.chain.BlockAtTime(*config.OsakaTime).NumberU64())
+	if err := t.rpc.Call(&res, "eth_simulateV1", params, base); err != nil {
+		return err
+	}
+	if len(res) == 1 && config.AmsterdamTime != nil && uint64(res[0].Time) >= *config.AmsterdamTime {
+		return fmt.Errorf("simulated block at time %d is not before Amsterdam", res[0].Time)
+	}
+	if len(res) != 1 || len(res[0].Transactions) != len(wantGas) || len(res[0].Calls) != len(wantGas) {
+		return fmt.Errorf("unexpected result shape: %+v", res)
+	}
+	for i, want := range wantGas {
+		if res[0].Calls[i].Status != 1 {
+			return fmt.Errorf("call %d failed", i)
+		}
+		if have := uint64(res[0].Transactions[i].Gas); have != want {
+			return fmt.Errorf("call %d: unexpected gas limit (have: %d, want: %d)", i, have, want)
+		}
+	}
+	return nil
 }
 
 // TransactionArgs represents the arguments to construct a new transaction
