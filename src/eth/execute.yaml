@@ -77,6 +77,13 @@
 
     The client MUST ignore the `type` field. The other fields decide how the request runs,
     so a request with any valid `type` value gives the same result as the same request without it.
+
+    At a block where EIP-7825 is active and EIP-8037 is not, a transaction with a gas limit
+    above `TX_MAX_GAS_LIMIT` (`2^24`) is invalid. The client MUST NOT return an estimate above
+    `2^24`. The cap alone does not make a request with a `gas` above `2^24` invalid; the client
+    uses `2^24` in its place. If the transaction reverts with a gas limit of `2^24`, and neither
+    the request's `gas` nor the block gas limit is lower, the client MUST return the revert
+    error (code 3).
   params:
     - name: Transaction
       required: true
