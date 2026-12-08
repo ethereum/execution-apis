@@ -20,7 +20,7 @@ Unlike `eth_call`, `eth_simulateV1`'s calls are conducted inside blocks. We don'
 | sha3Uncles | Empty trie root |
 | withdrawals | Empty array |
 | uncles | Empty array |
-| blobBaseFee | Calculated according to the EIP-4844 formula from the parent block's excess blob gas, regardless of whether validation mode is enabled |
+| blobBaseFee | Calculated from the block's `excessBlobGas` with the blob parameters of the block's fork, whether or not validation is enabled |
 | number | Previous block number + 1 |
 | logsBloom | Calculated normally. The `traceTransfers` logs from `0xeeee...` are not part of the calculation |
 | receiptsRoot | Calculated normally |
@@ -38,7 +38,7 @@ After Amsterdam (EIP-7928) every block header carries a `blockAccessListHash`. A
 - State overrides (`nonce`, `balance`, `code`, `state`, `stateDiff`) are applied to the pre-state before the pre-execution system calls run. They are not recorded in the block access list at any index. They are reflected in `stateRoot`.
 - `movePrecompileToAddress` changes no state and is not recorded. A call to the address that received the precompile records that address like any other call target.
 - Pre-execution system calls (EIP-4788, EIP-2935) record at block access index `0`. Each call records at index `i + 1`. Post-execution system calls (EIP-7002, EIP-7251, EIP-8282) and the `withdrawals` from `blockOverrides` record at index `n + 1`, where `n` is the number of calls. This matches a real block.
-- Each call executes as a transaction with the gas price and blob gas price fields that the simulation uses. With `validation` disabled these are zero by default. A zero fee produces no balance change. The coinbase is accessed during fee accounting in every block that has at least one call, whether or not `validation` is enabled. It is included with empty change lists, and gets a balance change only when the fee is not zero. A block with no calls does not include it.
+- Each call executes as a transaction with the gas price and blob gas price fields that the simulation uses. With `validation` disabled, the gas price and `maxFeePerBlobGas` are zero by default. The block still computes `blobBaseFee`; a call that omits `maxFeePerBlobGas` or sets it to zero pays no blob fee, while a non-zero cap uses the normal blob fee checks and charges. A zero fee produces no balance change. The coinbase is accessed during fee accounting in every block that has at least one call, whether or not `validation` is enabled. It is included with empty change lists, and gets a balance change only when the fee is not zero. A block with no calls does not include it.
 - The sender nonce is incremented and recorded as a nonce change whether or not `validation` is enabled. Disabled validation skips the nonce check, not the increment.
 - Blocks that the simulation inserts to fill a gap in block numbers are processed like every other block. Their block access list contains the system calls only.
 
