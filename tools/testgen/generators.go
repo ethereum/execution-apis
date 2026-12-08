@@ -4851,6 +4851,32 @@ var EthSimulateV1 = MethodTests{
 			},
 		},
 		{
+			Name:  "ethSimulate-blob-base-fee-without-validation",
+			About: "exposes the computed blob base fee without validation",
+			Run: func(ctx context.Context, t *T) error {
+				params := ethSimulateOpts{
+					BlockStateCalls: []CallBatch{{
+						StateOverrides: &StateOverride{
+							common.Address{0xc2}: OverrideAccount{Code: hex2Bytes("4a5f5260205ff3")},
+						},
+						Calls: []TransactionArgs{{
+							From: &common.Address{0xc0},
+							To:   &common.Address{0xc2},
+							Gas:  getUint64Ptr(0x186a0),
+						}},
+					}},
+				}
+				res := make([]blockResult, 0)
+				if err := t.rpc.Call(&res, "eth_simulateV1", params, "latest"); err != nil {
+					return err
+				}
+				if len(res) != len(params.BlockStateCalls) {
+					return fmt.Errorf("unexpected number of results (have: %d, want: %d)", len(res), len(params.BlockStateCalls))
+				}
+				return nil
+			},
+		},
+		{
 			Name:  "ethSimulate-simple",
 			About: "simulates a ethSimulate transfer",
 			Run: func(ctx context.Context, t *T) error {
