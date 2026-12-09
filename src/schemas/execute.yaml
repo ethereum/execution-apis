@@ -261,7 +261,7 @@ GenericCallTransaction:
       title: from address
       $ref: '#/components/schemas/address'
       description: |-
-        Default: null
+        Default: 0x0
     gas:
       title: gas limit
       description: |-
