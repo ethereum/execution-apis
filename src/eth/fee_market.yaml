@@ -69,11 +69,17 @@
       schema:
         $ref: '#/components/schemas/BlockNumberOrTag'
     - name: rewardPercentiles
-      description: A monotonically increasing list of percentile values. For each block in the requested range, the transactions will be sorted in ascending order by effective tip per gas and the corresponding effective tip for the percentile will be determined, accounting for gas consumed.
+      description: |
+        A strictly increasing list of percentile values. Clients MUST reject duplicate or
+        decreasing values. An empty list requests fee history without rewards.
+        For each block in the requested range, the transactions will be sorted in ascending order
+        by effective tip per gas and the corresponding effective tip for the percentile will be
+        determined, accounting for gas consumed.
       required: true
       schema:
         title: rewardPercentiles
         type: array
+        uniqueItems: true
         items:
           title: rewardPercentile
           description: Floating point value between 0 and 100.
@@ -121,7 +127,9 @@
             $ref: '#/components/schemas/ratio'
         reward:
           title: rewardArray
-          description: A two-dimensional array of effective priority fees per gas at the requested block percentiles.
+          description: |
+            A two-dimensional array of effective priority fees per gas at the requested block
+            percentiles. Clients MUST omit this field when `rewardPercentiles` is empty.
           type: array
           items:
             title: rewardPercentile

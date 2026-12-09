@@ -3261,6 +3261,44 @@ var EthFeeHistory = MethodTests{
 				return nil
 			},
 		},
+		{
+			Name:     "fee-history-empty-reward-percentiles",
+			About:    "An empty rewardPercentiles list requests fee history without rewards.",
+			SpecOnly: true,
+			Run: func(ctx context.Context, t *T) error {
+				var result map[string]json.RawMessage
+				if err := t.rpc.CallContext(ctx, &result, "eth_feeHistory", "0x1", "latest", []float64{}); err != nil {
+					return err
+				}
+				if _, ok := result["reward"]; ok {
+					return errors.New("reward must be omitted when no percentiles are requested")
+				}
+				t.SetValidationScript(`
+					const result = messages[1].response.result;
+					if (!result || "reward" in result)
+						throw new Error("expected a fee history result without a reward field");
+				`)
+				return nil
+			},
+		},
+		{
+			Name:     "fee-history-invalid-duplicate-reward-percentiles",
+			About:    "Reward percentiles must be strictly increasing.",
+			SpecOnly: true,
+			Run: func(ctx context.Context, t *T) error {
+				var result any
+				err := t.rpc.CallContext(ctx, &result, "eth_feeHistory", "0x1", "latest", []float64{50, 50})
+				var rpcErr rpc.Error
+				if !errors.As(err, &rpcErr) {
+					return fmt.Errorf("expected RPC error for duplicate reward percentiles, got %v", err)
+				}
+				t.SetValidationScript(`
+					if (!messages[1].response.error)
+						throw new Error("expected duplicate reward percentiles to be rejected");
+				`)
+				return nil
+			},
+		},
 	},
 }
 
