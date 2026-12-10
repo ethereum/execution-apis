@@ -1229,6 +1229,30 @@ See https://github.com/ethereum/hive/tree/master/cmd/hivechain/contracts/callenv
 			},
 		),
 		{
+			Name: "call-execution-gas-above-tx-cap",
+			About: `Runs init code that returns 1 if more than TX_MAX_GAS_LIMIT (2^24) gas is left at its
+GAS opcode, and 0 if not. The gas limit is 40M, on an Amsterdam block. EIP-8037 caps the execution
+gas of a transaction at 2^24, but eth_call gives the whole gas limit to execution, so the result
+is 1.`,
+			Run: func(ctx context.Context, t *T) error {
+				sender, _ := t.chain.GetSender(0)
+				msg := map[string]any{
+					"from": sender,
+					"gas":  hexutil.Uint64(40_000_000),
+					// PUSH4 2^24 GAS GT PUSH0 MSTORE PUSH1 0x20 PUSH0 RETURN
+					"input": hexutil.Bytes{0x63, 0x01, 0x00, 0x00, 0x00, 0x5a, 0x11, 0x5f, 0x52, 0x60, 0x20, 0x5f, 0xf3},
+				}
+				var result hexutil.Bytes
+				if err := t.rpc.CallContext(ctx, &result, "eth_call", msg, "latest"); err != nil {
+					return err
+				}
+				if want := common.BigToHash(big.NewInt(1)).Bytes(); !bytes.Equal(result, want) {
+					return fmt.Errorf("execution gas is capped at TX_MAX_GAS_LIMIT: got %x", result)
+				}
+				return nil
+			},
+		},
+		{
 			Name:  "call-fork-inactive-access-list",
 			About: "calls with an empty access list on a block before Berlin. The request is invalid because EIP-2930 is not active.",
 			Run: func(ctx context.Context, t *T) error {
