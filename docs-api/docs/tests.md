@@ -145,6 +145,15 @@ actual test fixtures. To do so, authors must follow the format defined above.
 Tests should be limited to a single round-trip interaction. At this time, this
 precludes subscription methods from being tested.
 
+`rpctestgen` runs go-ethereum with an RPC gas cap of 1,000,000,000 and writes
+it to `tests/forkenv.json` as `HIVE_RPC_GAS_CAP`. Hive gives this cap to each
+client whose wrapper maps it, so the default gas of `eth_simulateV1` and `eth_estimateGas` follows the
+block gas limit, not a client's default cap. Clients still pick the default gas
+of `eth_call`, `eth_createAccessList` and `debug_traceCall` differently: some
+use the cap, others the block gas limit. A test whose result depends on the gas
+allowance, for example one that reads `GAS` or compares a balance with gas
+times price, must set `gas`.
+
 It is also recommended that test authors test their tests. Each interaction
 should be validated against the expected values. Due to the number of fixtures
 generated, it is easy accept incorrect responses.
