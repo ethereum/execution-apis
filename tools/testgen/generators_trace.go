@@ -376,6 +376,20 @@ var TraceCall = MethodTests{
 				return err
 			},
 		},
+		{
+			Name:  "trace-call-amsterdam-create-state-gas",
+			About: "reports the account-creation state gas of an Amsterdam CREATE as the stateGasCost of its step, and the code deposit as state gas of the created frame",
+			Run: func(ctx context.Context, t *T) error {
+				args := map[string]any{
+					// The initcode of trace-call-create-vm-trace: it runs CREATE, and the child returns one byte of code.
+					"input": hexutil.Bytes(hexutil.MustDecode("0x6960fe60005360016000f3600052600a60166000f05000")),
+					"gas":   hexutil.Uint64(600_000),
+				}
+				head := hexutil.EncodeUint64(t.chain.Head().NumberU64())
+				_, err := traceCall(ctx, t, "trace_call", args, []string{"trace", "vmTrace"}, head)
+				return err
+			},
+		},
 	},
 }
 
