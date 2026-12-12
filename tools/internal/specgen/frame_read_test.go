@@ -2,7 +2,6 @@ package specgen
 
 import (
 	"encoding/json"
-	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -49,13 +48,24 @@ func TestFrameReadAPIs(t *testing.T) {
 		if method != "eth_getTransactionByBlockHashAndIndex" {
 			tests = append(tests, testCase{"pending", method, pending, method == "eth_getTransactionByHash"})
 		}
-		keyed := maps.Clone(mined)
-		keyed["nonceKeys"], keyed["nonce"] = []any{"0x1", "0x2"}, "0x0"
-		tests = append(tests, testCase{"keyed nonce", method, keyed, true})
-		missing := maps.Clone(keyed)
-		delete(missing, "nonce")
-		tests = append(tests, testCase{"missing keyed nonce", method, missing, false})
-		for _, mutation := range []string{"placeholder", "null signature", "omitted arbitrary signature", "empty cryptographic signature", "missing from", "missing hash", "malformed hash"} {
+		// The recorded transaction leads with a secp256k1 proof frame.
+		claim := mined["frames"].([]any)[0].(map[string]any)["data"].(string)[:130]
+		for _, variant := range []struct {
+			name  string
+			valid bool
+		}{
+			{"empty nonce keys", true},
+			{"nonce keys", false},
+			{"no proof frames", true},
+			{"p256 proof", true},
+			{"contract verifier proof", true},
+			{"claim", false},
+			{"invalid proof", false},
+			{"missing from", false},
+			{"missing hash", false},
+			{"malformed hash", false},
+			{"omitted blobVersionedHashes", true},
+		} {
 			data, err := json.Marshal(mined)
 			if err != nil {
 				t.Fatal(err)
@@ -64,49 +74,33 @@ func TestFrameReadAPIs(t *testing.T) {
 			if err := json.Unmarshal(data, &value); err != nil {
 				t.Fatal(err)
 			}
-			switch mutation {
-			case "placeholder":
-				value["signatures"] = []any{object{"scheme": "0x1", "signer": nil, "msg": nil}}
-			case "null signature":
-				value["signatures"].([]any)[0].(map[string]any)["signature"] = nil
-			case "omitted arbitrary signature":
-				delete(value["signatures"].([]any)[0].(map[string]any), "signature")
-			case "empty cryptographic signature":
-				value["signatures"] = []any{object{"scheme": "0x1", "signer": nil, "msg": nil, "signature": "0x"}}
+			frames := value["frames"].([]any)
+			proof := frames[0].(map[string]any)
+			switch variant.name {
+			case "empty nonce keys":
+				value["nonceKeys"] = []any{}
+			case "nonce keys":
+				value["nonceKeys"] = []any{"0x1", "0x2"}
+			case "no proof frames":
+				value["frames"] = frames[1:]
+			case "p256 proof":
+				proof["target"], proof["data"] = "0x00000000000000000000000000000000000081a2", claim+strings.Repeat("1", 256)
+			case "contract verifier proof":
+				proof["target"], proof["data"] = "0x2222222222222222222222222222222222222222", claim
+			case "claim":
+				proof["data"] = claim
+			case "invalid proof":
+				proof["data"] = claim + "abcd"
 			case "missing from":
 				delete(value, "from")
 			case "missing hash":
 				delete(value, "hash")
 			case "malformed hash":
 				value["hash"] = "0x1234"
+			case "omitted blobVersionedHashes":
+				delete(value, "blobVersionedHashes")
 			}
-			tests = append(tests, testCase{mutation, method, value, false})
-		}
-		for _, entry := range []struct {
-			name       string
-			signatures []any
-		}{
-			{"no protocol signatures", []any{}},
-			{"arbitrary empty defaults", []any{object{"scheme": "0x0", "signer": "0x", "msg": "0x", "signature": "0x"}}},
-			{"secp256k1 empty defaults", []any{object{"scheme": "0x1", "signer": "0x", "msg": "0x", "signature": "0x00" + strings.Repeat("1", 128)}}},
-			{"p256 empty defaults", []any{object{"scheme": "0x2", "signer": "0x", "msg": "0x", "signature": "0x" + strings.Repeat("1", 256)}}},
-			{"omitted signature defaults", []any{object{"scheme": "0x1", "signature": "0x00" + strings.Repeat("1", 128)}}},
-			{"secp256k1", []any{object{"scheme": "0x1", "signer": nil, "msg": nil, "signature": "0x00" + strings.Repeat("1", 128)}}},
-			{"p256", []any{object{"scheme": "0x2", "signer": nil, "msg": nil, "signature": "0x" + strings.Repeat("1", 256)}}},
-		} {
-			value := make(object, len(mined))
-			for key, field := range mined {
-				value[key] = field
-			}
-			value["signatures"] = entry.signatures
-			tests = append(tests, testCase{entry.name, method, value, true})
-		}
-		for _, fields := range [][]string{{"signatures"}, {"blobVersionedHashes"}, {"signatures", "blobVersionedHashes"}} {
-			value := maps.Clone(mined)
-			for _, field := range fields {
-				delete(value, field)
-			}
-			tests = append(tests, testCase{"omitted " + strings.Join(fields, " and "), method, value, true})
+			tests = append(tests, testCase{variant.name, method, value, variant.valid})
 		}
 		// Reuse recorded responses to cover every existing transaction variant.
 		for _, file := range []string{"get-legacy-tx.io", "get-access-list.io", "get-dynamic-fee.io", "get-blob-tx.io", "get-setcode-tx.io"} {
@@ -128,7 +122,7 @@ func TestFrameReadAPIs(t *testing.T) {
 	}
 	for _, method := range []string{"eth_getBlockByHash", "eth_getBlockByNumber"} {
 		tests = append(tests, testCase{"mixed full transactions", method, block, true}, testCase{"not found", method, nil, true})
-		for _, variant := range []string{"hashes", "keyed nonce", "placeholder", "mixed hash and object"} {
+		for _, variant := range []string{"hashes", "nonce keys", "claim", "mixed hash and object"} {
 			data, err := json.Marshal(block)
 			if err != nil {
 				t.Fatal(err)
@@ -143,15 +137,15 @@ func TestFrameReadAPIs(t *testing.T) {
 				for i, tx := range txs {
 					txs[i] = tx.(object)["hash"]
 				}
-			case "keyed nonce":
-				frameTx := txs[1].(object)
-				frameTx["nonceKeys"], frameTx["nonce"] = []any{"0x1", "0x2"}, "0x0"
-			case "placeholder":
-				txs[1].(object)["signatures"] = []any{object{"scheme": "0x2", "signer": nil, "msg": nil}}
+			case "nonce keys":
+				txs[1].(object)["nonceKeys"] = []any{"0x1"}
+			case "claim":
+				proof := txs[1].(object)["frames"].([]any)[0].(object)
+				proof["data"] = proof["data"].(string)[:130]
 			case "mixed hash and object":
 				txs[0] = txs[0].(object)["hash"]
 			}
-			tests = append(tests, testCase{variant, method, value, variant == "hashes" || variant == "keyed nonce"})
+			tests = append(tests, testCase{variant, method, value, variant == "hashes"})
 		}
 	}
 	for _, expanded := range []bool{false, true} {

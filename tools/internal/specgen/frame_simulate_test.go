@@ -2,6 +2,7 @@ package specgen
 
 import (
 	"encoding/json"
+	"maps"
 	"os"
 	"path/filepath"
 	"testing"
@@ -72,7 +73,7 @@ func TestFrameSimulateAPIs(t *testing.T) {
 	for _, raw := range generator.methods["eth_simulateV1"]["examples"].([]any) {
 		example := raw.(object)
 		tests = append(tests, testCase{example["name"].(string), "EthSimulateResult", example["result"].(object)["value"], true})
-		for _, variant := range []string{"hash", "full", "keyed"} {
+		for _, variant := range []string{"hash", "full", "nonce keys"} {
 			data, err := json.Marshal(example["result"].(object)["value"])
 			if err != nil {
 				t.Fatal(err)
@@ -86,20 +87,35 @@ func TestFrameSimulateAPIs(t *testing.T) {
 			if variant == "full" {
 				tx = fullTx
 			}
-			if variant == "keyed" {
+			if variant == "nonce keys" {
 				keyed := readFrameFixture(t, "frame-mined")
-				keyed["nonceKeys"], keyed["nonce"] = []any{"0x1", "0x2"}, "0x0"
+				keyed["nonceKeys"] = []any{"0x1"}
 				tx = keyed
 			}
 			block["transactions"] = []any{tx}
 			block["calls"] = []any{object{"status": "0x1", "gasUsed": "0x4000", "logs": []any{}, "returnData": "0xabcd", "payer": fullTx["from"], "frameResults": []any{object{"status": "0x1", "gasUsed": "0x100", "executionGasUsed": "0x100", "stateGasUsed": "0x0", "logs": []any{}, "returnData": "0xabcd"}}}}
-			tests = append(tests, testCase{"frame block result " + variant, "EthSimulateResult", blocks, true})
+			tests = append(tests, testCase{"frame block result " + variant, "EthSimulateResult", blocks, variant != "nonce keys"})
 		}
 
 	}
-	request := object{"blockStateCalls": []any{object{"calls": []any{object{"type": "0x6", "nonceKeys": []any{"0x1", "0x2"}, "nonce": "0x0", "frames": []any{object{"mode": "0x1"}}}}}}}
 	generator.types["SimulateRequest"] = generator.methods["eth_simulateV1"]["params"].([]any)[0].(object)["schema"].(object)
-	tests = append(tests, testCase{"keyed request", "SimulateRequest", request, true})
+	request := object{"blockStateCalls": []any{object{"calls": []any{object{"type": "0x6", "nonceKeys": []any{"0x1"}, "nonce": "0x0", "frames": []any{object{"mode": "0x1"}}}}}}}
+	tests = append(tests, testCase{"keyed request", "SimulateRequest", request, false})
+	// Recorded hegota-devnet-0 reth simulation: a signed proof frame, a transfer, and a reverting frame.
+	recorded := readFrameFixture(t, "frame-simulate")
+	tests = append(tests,
+		testCase{"recorded request", "SimulateRequest", recorded["request"].([]any)[0], true},
+		testCase{"recorded result", "EthSimulateResult", recorded["result"], true},
+	)
+	// A failed frame transaction keeps the logs of frames before the failure; other failed calls have none.
+	call := recorded["result"].([]any)[0].(map[string]any)["calls"].([]any)[0].(map[string]any)
+	plain := maps.Clone(call)
+	delete(plain, "payer")
+	delete(plain, "frameResults")
+	tests = append(tests,
+		testCase{"failed frame call with logs", "CallResults", []any{call}, true},
+		testCase{"failed call with logs", "CallResults", []any{plain}, false},
+	)
 	for _, expanded := range []bool{false, true} {
 		mode := "referenced/"
 		if expanded {

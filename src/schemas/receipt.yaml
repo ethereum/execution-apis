@@ -39,7 +39,7 @@ Log:
         $ref: '#/components/schemas/bytes32'
 FrameReceipt:
   title: frame receipt
-  description: The result of a single frame of a frame transaction as defined by EIP-8141.
+  description: The result of a single frame of a frame transaction as defined by EIP-8141, including a PROOF frame.
   type: object
   required:
     - status
@@ -154,7 +154,7 @@ ReceiptInfo:
       $ref: '#/components/schemas/address'
     frameReceipts:
       title: frame receipts
-      description: The per-frame results, in frame order. Only specified for frame transactions as defined by EIP-8141.
+      description: The per-frame results, in frame order, with one entry for each frame including each PROOF frame. Only specified for frame transactions as defined by EIP-8141.
       type: array
       items:
         $ref: '#/components/schemas/FrameReceipt'

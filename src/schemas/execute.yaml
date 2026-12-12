@@ -175,7 +175,7 @@ CallResultFailure:
       $ref: '#/components/schemas/ReceiptInfo/properties/payer'
     frameResults:
       title: Frame results
-      description: Results in frame order, present for frame transactions. Aggregate status is 1 only if every frame succeeds; logs contain only surviving frame logs. Aggregate returnData is the final frame output on success, or the first failed frame output on failure.
+      description: Results in frame order, with one entry for each frame including each PROOF frame, present for frame transactions. Aggregate status is 1 only if every frame succeeds; logs contain only surviving frame logs. Aggregate returnData is the final frame output on success, or the first failed frame output on failure.
       type: array
       items:
         $ref: '#/components/schemas/FrameResult'
@@ -194,9 +194,10 @@ CallResultFailure:
       $ref: '#/components/schemas/uint64'
     logs:
       title: Return logs
-      description: A call that fails or reverts returns no logs, so the array is empty.
+      description: A call that fails or reverts returns no logs, so the array is empty. A failed frame transaction returns the logs of frames that survive.
       type: array
-      maxItems: 0
+      items:
+        $ref: '#/components/schemas/Log'
     error:
       oneOf:
       - type: object
@@ -219,6 +220,14 @@ CallResultFailure:
             type: string
         required: [code, message]
         additionalProperties: false
+  if:
+    not:
+      required:
+        - frameResults
+  then:
+    properties:
+      logs:
+        maxItems: 0
 CallResultSuccess:
   title: Result of call success
   type: object
@@ -327,6 +336,12 @@ GenericCallTransaction:
       type: array
       items:
         $ref: '#/components/schemas/hash32'
+    maxFee:
+      $ref: '#/components/schemas/Transaction8141Unsigned/properties/maxFee'
+    nonceKeys:
+      $ref: '#/components/schemas/Transaction8141Unsigned/properties/nonceKeys'
+    frames:
+      $ref: '#/components/schemas/GenericTransaction/properties/frames'
 FrameResult:
   title: Frame simulation result
   type: object

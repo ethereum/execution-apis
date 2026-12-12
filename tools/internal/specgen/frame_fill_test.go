@@ -47,7 +47,7 @@ func TestFrameFillAPIs(t *testing.T) {
 		valid        bool
 	}
 	tests := []testCase{{"partial request", "FillRequest", request, true}, {"filled envelope", "FillResult", result, true}}
-	for _, variant := range []string{"keyed nonce", "missing keyed nonce", "empty defaults", "empty signatures", "null signature", "empty secp256k1 signature", "empty p256 signature", "empty arbitrary witness", "complete signature", "arbitrary witness", "missing chain", "missing nonce", "missing fee", "missing execution gas", "missing state gas", "scheme-only placeholder", "malformed signature", "missing tx"} {
+	for _, variant := range []string{"omitted nonce keys", "nonce keys", "complete proof", "invalid proof", "proof flags", "proof state gas", "missing chain", "missing nonce", "missing fee", "missing execution gas", "missing state gas", "missing tx"} {
 		data, err := json.Marshal(result)
 		if err != nil {
 			t.Fatal(err)
@@ -57,40 +57,25 @@ func TestFrameFillAPIs(t *testing.T) {
 			t.Fatal(err)
 		}
 		tx := response["tx"].(map[string]any)
-		frame := tx["frames"].([]any)[0].(map[string]any)
-		signature := tx["signatures"].([]any)[0].(map[string]any)
+		// The recorded fill keeps the leading secp256k1 claim without its proof.
+		proof := tx["frames"].([]any)[0].(map[string]any)
+		claim := proof["data"].(string)
 		valid := false
 		switch variant {
-		case "keyed nonce", "missing keyed nonce":
-			tx["nonceKeys"], tx["nonce"] = []any{"0x1", "0x2"}, "0x0"
-			valid = variant == "keyed nonce"
-			if variant == "missing keyed nonce" {
-				delete(tx, "nonce")
-			}
-		case "empty defaults":
-			signature["signer"], signature["msg"] = "0x", "0x"
+		case "omitted nonce keys":
+			delete(tx, "nonceKeys")
 			valid = true
-		case "empty signatures":
-			tx["signatures"] = []any{}
+		case "nonce keys":
+			tx["nonceKeys"] = []any{"0x1"}
+		case "complete proof":
+			proof["data"] = claim + "01" + strings.Repeat("11", 64)
 			valid = true
-		case "null signature":
-			signature["signature"] = nil
-			valid = true
-		case "empty secp256k1 signature", "empty p256 signature", "empty arbitrary witness":
-			signature["signature"] = "0x"
-			if variant == "empty p256 signature" {
-				signature["scheme"] = "0x2"
-			}
-			if variant == "empty arbitrary witness" {
-				signature["scheme"], signature["signer"] = "0x0", nil
-			}
-			valid = true
-		case "complete signature":
-			signature["signature"] = "0x00" + strings.Repeat("11", 64)
-			valid = true
-		case "arbitrary witness":
-			tx["signatures"] = []any{object{"scheme": "0x0", "signer": nil, "msg": nil, "signature": "0xabcd"}}
-			valid = true
+		case "invalid proof":
+			proof["data"] = claim + "abcd"
+		case "proof flags":
+			proof["flags"] = "0x3"
+		case "proof state gas":
+			proof["stateGas"] = "0x1"
 		case "missing chain":
 			delete(tx, "chainId")
 		case "missing nonce":
@@ -98,15 +83,9 @@ func TestFrameFillAPIs(t *testing.T) {
 		case "missing fee":
 			delete(tx, "maxFee")
 		case "missing execution gas":
-			delete(frame, "executionGas")
+			delete(proof, "executionGas")
 		case "missing state gas":
-			delete(frame, "stateGas")
-		case "scheme-only placeholder":
-			delete(signature, "signer")
-			delete(signature, "msg")
-			valid = true
-		case "malformed signature":
-			signature["signature"] = "0xabcd"
+			delete(proof, "stateGas")
 		case "missing tx":
 			delete(response, "tx")
 		}

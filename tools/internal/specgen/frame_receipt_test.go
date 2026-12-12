@@ -62,7 +62,9 @@ func TestFrameReceiptAPIs(t *testing.T) {
 		}
 		log := object{"transactionHash": receipt["transactionHash"], "blockHash": receipt["blockHash"], "blockNumber": receipt["blockNumber"], "transactionIndex": "0x1", "logIndex": "0x4", "address": receipt["from"], "topics": []any{}, "data": "0x", "removed": false}
 		// Schema examples only; gas and rollback behavior require client execution tests.
+		// The first receipt belongs to a leading proof frame.
 		frames := []any{
+			object{"status": "0x1", "gasUsed": "0xc1c", "executionGasUsed": "0xc1c", "stateGasUsed": "0x0", "logs": []any{}},
 			object{"status": "0x1", "gasUsed": "0x100", "executionGasUsed": "0x100", "stateGasUsed": "0x0", "logs": []any{}},
 			object{"status": "0x1", "gasUsed": "0x300", "executionGasUsed": "0x100", "stateGasUsed": "0x200", "logs": []any{log}},
 		}
@@ -72,7 +74,7 @@ func TestFrameReceiptAPIs(t *testing.T) {
 		}
 		if scenario == "atomic rollback" {
 			receipt["status"] = "0x0"
-			frames[1] = object{"status": "0x1", "gasUsed": "0x100", "executionGasUsed": "0x100", "stateGasUsed": "0x0", "logs": []any{}}
+			frames[2] = object{"status": "0x1", "gasUsed": "0x100", "executionGasUsed": "0x100", "stateGasUsed": "0x0", "logs": []any{}}
 			frames = append(frames,
 				object{"status": "0x0", "gasUsed": "0x100", "executionGasUsed": "0x100", "stateGasUsed": "0x0", "logs": []any{}},
 				object{"status": "0x2", "gasUsed": "0x0", "executionGasUsed": "0x0", "stateGasUsed": "0x0", "logs": []any{}},

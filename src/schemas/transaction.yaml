@@ -12,17 +12,17 @@ Frame:
   properties:
     mode:
       title: mode
-      description: DEFAULT (0x0), VERIFY (0x1), or SENDER (0x2).
+      description: DEFAULT (0x0), VERIFY (0x1), SENDER (0x2), or PROOF (0x3). Proof frames precede all other frames.
       type: string
-      enum: ['0x0', '0x1', '0x2']
+      enum: ['0x0', '0x1', '0x2', '0x3']
     flags:
       title: flags
-      description: Approval scope occupies bits 0 and 1. Bit 2 joins this frame to the next atomic batch member; approval scope must then be zero.
+      description: Approval scope occupies bits 0 and 1. Bit 2 joins this frame to the next atomic batch member; approval scope must then be zero. Must be zero for PROOF frames.
       type: string
       enum: ['0x0', '0x1', '0x2', '0x3', '0x4']
     target:
       title: target address
-      description: Address of the call target. Omitted or null to use the transaction sender.
+      description: Address of the call target, or the verifier of a PROOF frame. Omitted or null to use the transaction sender.
       oneOf:
         - title: Transaction sender (null)
           type: 'null'
@@ -30,11 +30,11 @@ Frame:
           $ref: '#/components/schemas/address'
     executionGas:
       title: execution gas limit
-      description: Maximum execution gas available to the frame.
+      description: Maximum execution gas available to the frame. A PROOF frame is charged its full limit.
       $ref: '#/components/schemas/uint'
     stateGas:
       title: state gas limit
-      description: Maximum state gas available to the frame.
+      description: Maximum state gas available to the frame. Must be zero for PROOF frames.
       $ref: '#/components/schemas/uint'
     value:
       title: value
@@ -42,85 +42,75 @@ Frame:
       $ref: '#/components/schemas/uint'
     data:
       title: data
+      description: Calldata of the frame, or the claim and proof of a PROOF frame.
       $ref: '#/components/schemas/bytes'
-FrameSignature:
-  title: EIP-8141 signature
-  type: object
-  additionalProperties: false
-  required:
-    - scheme
-    - signature
-  properties:
-    scheme:
-      title: scheme
-      description: ARBITRARY (0x0), SECP256K1 (0x1), or P256 (0x2).
-      type: string
-      enum: ['0x0', '0x1', '0x2']
-    signer:
-      title: signer
-      description: Signer address for SECP256K1 and P256. Omitted, null, or empty bytes to use the transaction sender. Must be omitted, null, or empty bytes for ARBITRARY.
-      oneOf:
-        - type: 'null'
-        - $ref: '#/components/schemas/address'
-        - enum: ['0x']
-    msg:
-      title: msg
-      description: Nonzero 32-byte message digest. Omitted, null, or empty bytes to use the transaction signature hash.
-      oneOf:
-        - type: 'null'
-        - type: string
-          pattern: ^0x([0-9a-f]{64})?$
-          not:
-            enum: ['0x0000000000000000000000000000000000000000000000000000000000000000']
-    signature:
-      title: signature
-      description: Arbitrary witness bytes, SECP256K1 v || r || s, or P256 r || s || qx || qy. Each scalar or coordinate occupies 32 bytes.
-      type: string
-      pattern: ^0x([0-9a-f]{2})*$
-  oneOf:
-    - properties:
-        scheme:
-          enum: ['0x0']
-        signer:
-          enum: [null, '0x']
-    - properties:
-        scheme:
-          enum: ['0x1']
-        signature:
-          pattern: ^0x0[01][0-9a-f]{128}$
-    - properties:
-        scheme:
-          enum: ['0x2']
-        signature:
-          pattern: ^0x[0-9a-f]{256}$
-FrameSignaturePlaceholder:
-  title: EIP-8141 signature placeholder
-  type: object
-  additionalProperties: false
-  required:
-    - scheme
-  properties:
-    scheme:
-      $ref: '#/components/schemas/FrameSignature/properties/scheme'
-    signer:
-      $ref: '#/components/schemas/FrameSignature/properties/signer'
-    msg:
-      $ref: '#/components/schemas/FrameSignature/properties/msg'
-    signature:
-      title: signature
-      description: Omitted, null, or empty bytes for a signature placeholder.
-      enum: [null, '0x']
   if:
+    required:
+      - mode
     properties:
-      scheme:
-        enum: ['0x0']
+      mode:
+        const: '0x3'
   then:
-    properties:
-      signer:
-        enum: [null, '0x']
+    $ref: '#/components/schemas/FrameProof'
+FrameProof:
+  title: EIP-8141 proof frame
+  description: |
+    A PROOF frame proves the claim (verifier, key, msg), where the verifier is the frame target. Its data is key (32 bytes) || msg (32 bytes) || proof. The key is nonzero, and an address key is left-padded to 32 bytes. A zero msg claims the transaction signature hash.
+
+    The protocol verifiers are secp256k1 (0x00000000000000000000000000000000000081a1, proof v || r || s with v of 0 or 1), P-256 (0x00000000000000000000000000000000000081a2, proof r || s || qx || qy), and leanSPHINCS (0x00000000000000000000000000000000000081a3, proof of 7740 bytes). Each scalar or coordinate occupies 32 bytes. Any other target is a contract verifier, whose proof has no fixed length.
+
+    A protocol verifier proof may be omitted, leaving only the claim, to fill, call, or estimate a transaction before it is signed. The signature hash commits to each proof's length rather than its bytes.
+  type: object
+  properties:
+    flags:
+      const: '0x0'
+    stateGas:
+      const: '0x0'
+    value:
+      const: '0x0'
+    data:
+      title: claim and proof
+      type: string
+      pattern: ^0x([0-9a-f]{2}){64,}$
+      not:
+        title: Zero key
+        pattern: ^0x0{64}
+  anyOf:
+    - title: Contract verifier
+      not:
+        required:
+          - target
+        properties:
+          target:
+            type: string
+            pattern: ^0x0{36}81[aA][1-3]$
+    - title: secp256k1 verifier
+      properties:
+        target:
+          pattern: ^0x0{36}81[aA]1$
+        data:
+          pattern: ^0x[0-9a-f]{128}(0[01][0-9a-f]{128})?$
+    - title: P-256 verifier
+      properties:
+        target:
+          pattern: ^0x0{36}81[aA]2$
+        data:
+          anyOf:
+            - maxLength: 130
+            - minLength: 386
+              maxLength: 386
+    - title: leanSPHINCS verifier
+      properties:
+        target:
+          pattern: ^0x0{36}81[aA]3$
+        data:
+          anyOf:
+            - maxLength: 130
+            - minLength: 15610
+              maxLength: 15610
 Transaction8141Unsigned:
   title: EIP-8141 transaction
-  description: Frame transaction with optional EIP-8250 nonce keys.
+  description: Frame transaction. Signatures and other proofs are carried by its leading PROOF frames.
   type: object
   required:
     - type
@@ -141,34 +131,23 @@ Transaction8141Unsigned:
       $ref: '#/components/schemas/uint'
     nonce:
       title: nonce
-      description: Sender account nonce, or the nonce_seq shared by the selected nonceKeys under EIP-8250. Must match each selected domain's current sequence and be less than 0xffffffffffffffff. With nonempty nonceKeys, 0xffffffffffffffff instead requires every selected key to be unused and consumes each key permanently.
+      description: Sender account nonce. Must be less than 0xffffffffffffffff.
       $ref: '#/components/schemas/uint64'
     nonceKeys:
       title: nonce keys
-      description: EIP-8250 nonce domains, in strictly increasing numeric order. An empty list selects the legacy account nonce; each key, including 0x0, selects an independent sequence.
+      description: Reserved for keyed nonces (EIP-8250) and must be empty. May be omitted.
       type: array
-      maxItems: 16
-      uniqueItems: true
-      items:
-        $ref: '#/components/schemas/uint256'
+      maxItems: 0
     from:
       title: from address
       description: Address of the transaction sender, which may differ from the fee payer.
       $ref: '#/components/schemas/address'
     frames:
       title: frames
-      description: List of frames in execution order.
+      description: List of frames in execution order, beginning with any PROOF frames.
       type: array
       items:
         $ref: '#/components/schemas/Frame'
-    signatures:
-      title: signatures
-      description: List of signatures or signature placeholders in transaction order. May be omitted when empty.
-      type: array
-      items:
-        anyOf:
-          - $ref: '#/components/schemas/FrameSignature'
-          - $ref: '#/components/schemas/FrameSignaturePlaceholder'
     maxPriorityFeePerGas:
       title: max priority fee per gas
       description: Maximum priority fee per gas in wei.
@@ -668,12 +647,27 @@ Transaction8141:
   allOf:
     - $ref: '#/components/schemas/Transaction8141Unsigned'
   properties:
-    signatures:
-      title: signatures
-      description: List of complete signature entries in transaction order. May be omitted when empty. Signature placeholders are not returned for submitted transactions.
+    frames:
+      title: frames
+      description: List of frames in execution order, beginning with any PROOF frames. Every protocol verifier proof is present.
       type: array
       items:
-        $ref: '#/components/schemas/FrameSignature'
+        allOf:
+          - $ref: '#/components/schemas/Frame'
+        not:
+          title: Claim without a protocol verifier proof
+          required:
+            - mode
+            - target
+            - data
+          properties:
+            mode:
+              const: '0x3'
+            target:
+              type: string
+              pattern: ^0x0{36}81[aA][1-3]$
+            data:
+              pattern: ^0x[0-9a-f]{128}$
 TransactionSigned:
   oneOf:
     - $ref: '#/components/schemas/Transaction8141'
@@ -724,7 +718,6 @@ GenericTransaction:
       $ref: '#/components/schemas/byte'
     nonce:
       title: nonce
-      description: Transaction nonce. For EIP-8250 frame transactions, the sequence shared by the selected nonceKeys.
       $ref: '#/components/schemas/uint'
     nonceKeys:
       $ref: '#/components/schemas/Transaction8141Unsigned/properties/nonceKeys'
@@ -807,16 +800,9 @@ GenericTransaction:
       minItems: 1
       items:
         $ref: '#/components/schemas/FrameRequest'
-    signatures:
-      title: signatures
-      type: array
-      items:
-        anyOf:
-          - $ref: '#/components/schemas/FrameSignature'
-          - $ref: '#/components/schemas/FrameSignaturePlaceholder'
 FrameRequest:
   title: EIP-8141 frame request
-  description: A frame request with optional gas limits determined by the node when omitted. Omitted flags and value default to zero, target to the transaction sender, and data to empty bytes. Explicit zero limits remain zero.
+  description: A frame request with optional gas limits determined by the node when omitted, including the execution gas of a PROOF frame. Omitted flags and value default to zero, target to the transaction sender, and data to empty bytes. Explicit zero limits remain zero. A PROOF frame for a protocol verifier may carry only its claim.
   type: object
   additionalProperties: false
   required:
@@ -836,6 +822,13 @@ FrameRequest:
       $ref: '#/components/schemas/Frame/properties/value'
     data:
       $ref: '#/components/schemas/Frame/properties/data'
+  if:
+    $ref: '#/components/schemas/Frame/if'
+  then:
+    required:
+      - data
+    allOf:
+      - $ref: '#/components/schemas/FrameProof'
 SignTransactionResult:
   type: object
   title: Encoded and raw signed transaction object.

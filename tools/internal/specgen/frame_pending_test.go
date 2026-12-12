@@ -37,7 +37,9 @@ func TestFramePendingAPIs(t *testing.T) {
 	pending := readFrameFixture(t, "frame-pending")
 	// These schema examples model separate payment and execution approval frames.
 	sponsor := "0x3333333333333333333333333333333333333333"
+	proof := pending["frames"].([]any)[0]
 	pending["frames"] = []any{
+		proof,
 		object{"mode": "0x1", "flags": "0x1", "target": sponsor, "executionGas": "0x10000", "stateGas": "0x0", "value": "0x0", "data": "0x"},
 		object{"mode": "0x1", "flags": "0x2", "target": nil, "executionGas": "0x10000", "stateGas": "0x0", "value": "0x0", "data": "0x"},
 	}
@@ -47,7 +49,7 @@ func TestFramePendingAPIs(t *testing.T) {
 		valid        bool
 	}
 	var tests []testCase
-	for _, variant := range []string{"pending", "queued", "omitted block metadata", "placeholder", "mined metadata", "missing hash", "malformed hash"} {
+	for _, variant := range []string{"pending", "queued", "omitted block metadata", "claim", "mined metadata", "missing hash", "malformed hash"} {
 		data, err := json.Marshal(pending)
 		if err != nil {
 			t.Fatal(err)
@@ -66,8 +68,9 @@ func TestFramePendingAPIs(t *testing.T) {
 			for _, key := range []string{"blockHash", "blockNumber", "blockTimestamp", "transactionIndex"} {
 				delete(tx, key)
 			}
-		case "placeholder":
-			tx["signatures"] = []any{object{"scheme": "0x1", "signer": nil, "msg": nil}}
+		case "claim":
+			proof := tx["frames"].([]any)[0].(map[string]any)
+			proof["data"] = proof["data"].(string)[:130]
 			valid = false
 		case "mined metadata":
 			tx["blockNumber"] = "0x1"
