@@ -1,0 +1,174 @@
+{
+  "request": [
+    {
+      "blockStateCalls": [
+        {
+          "calls": [
+            {
+              "chainId": "0x1fcd",
+              "frames": [
+                {
+                  "data": "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb922660000000000000000000000000000000000000000000000000000000000000000019f36f64b75f705ace331828a118241fcbaabdcb9bd04cb0b298e9070673ffa432233cfdd8ddcf78d1dd20c6bd9a719c65476185d443a6bf0ec32a48394bef806",
+                  "flags": "0x0",
+                  "mode": "0x3",
+                  "stateGas": "0x0",
+                  "target": "0x00000000000000000000000000000000000081a1",
+                  "value": "0x0",
+                  "executionGas": "0xc1c"
+                },
+                {
+                  "data": "0x",
+                  "flags": "0x3",
+                  "mode": "0x1",
+                  "value": "0x0",
+                  "executionGas": "0xc350",
+                  "stateGas": "0x0"
+                },
+                {
+                  "data": "0x",
+                  "flags": "0x0",
+                  "mode": "0x2",
+                  "target": "0x70997970c51812dc3a010c7d01b50e0d17dc79c8",
+                  "value": "0x1",
+                  "executionGas": "0xc350",
+                  "stateGas": "0x0"
+                },
+                {
+                  "data": "0x",
+                  "flags": "0x0",
+                  "mode": "0x2",
+                  "target": "0x0000000000000000000000000000000000001000",
+                  "value": "0x0",
+                  "executionGas": "0x5208",
+                  "stateGas": "0x0"
+                }
+              ],
+              "from": "0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+              "maxFee": "0x2386f26fc10000",
+              "maxPriorityFeePerGas": "0x3b9aca00",
+              "nonce": "0x1",
+              "type": "0x6"
+            }
+          ]
+        }
+      ]
+    },
+    "latest"
+  ],
+  "result": [
+    {
+      "hash": "0x6565f63dbb705d19aceaf305596f121ce94e5dbd4a41093a5662b8530e0e65e4",
+      "parentHash": "0x84524544a80aa0c8e3c8c96b46f425deea133e4b5a1fab4ce608f7d3ba463b52",
+      "sha3Uncles": "0x1dcc4de8dec75d7aab85b567b6ccd41ad312451b948a7413f0a142fd40d49347",
+      "miner": "0x0254bd63c01588ffe970ac112518b77bb27e3483",
+      "stateRoot": "0x0000000000000000000000000000000000000000000000000000000000000000",
+      "transactionsRoot": "0xb79fb37d2b2878242a113fc155ae78f902117c9008e7b9275e83dcef35cbe898",
+      "receiptsRoot": "0x27155491ded5c03c112f75c335db0b35dbb2f57a58d1055143a60d2554cbfd65",
+      "logsBloom": "0x00000000000000000002000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000008000000000000000000000000000000000000000000000800000000002000000100000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002000000200008000000000000000000002000000000000000000000400000000000000000000000000000000001000000000000000000000000000000",
+      "difficulty": "0x0",
+      "number": "0x3",
+      "gasLimit": "0x1caa87b",
+      "gasUsed": "0x77b0",
+      "timestamp": "0x6b1ce30c",
+      "extraData": "0x",
+      "mixHash": "0x0000000000000000000000000000000000000000000000000000000000000000",
+      "nonce": "0x0000000000000000",
+      "baseFeePerGas": "0x0",
+      "withdrawalsRoot": "0x56e81f171bcc55a6ff8345e692c0f86e5b48e01b996cadc001622fb5e363b421",
+      "blobGasUsed": "0x0",
+      "excessBlobGas": "0x0",
+      "parentBeaconBlockRoot": "0x0000000000000000000000000000000000000000000000000000000000000000",
+      "requestsHash": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "blockAccessListHash": "0x9ca8fddbeaa4a4b22516d6fe30a48c7642d5d1400f64d81951b07ad088aab89c",
+      "slotNumber": "0x1",
+      "size": "0x3a7",
+      "uncles": [],
+      "transactions": [
+        "0xe4fd282819ecbedd375e947f486a715a1ebc592ee9f09bf9e9a0c47e7cb519f1"
+      ],
+      "withdrawals": [],
+      "calls": [
+        {
+          "payer": "0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+          "frameResults": [
+            {
+              "status": "0x1",
+              "gasUsed": "0xc1c",
+              "executionGasUsed": "0xc1c",
+              "stateGasUsed": "0x0",
+              "logs": [],
+              "returnData": "0x0000000000000000000000000000000000000000000000000000000000000001"
+            },
+            {
+              "status": "0x1",
+              "gasUsed": "0x64",
+              "executionGasUsed": "0x64",
+              "stateGasUsed": "0x0",
+              "logs": [],
+              "returnData": "0x"
+            },
+            {
+              "status": "0x1",
+              "gasUsed": "0xbb8",
+              "executionGasUsed": "0xbb8",
+              "stateGasUsed": "0x0",
+              "logs": [
+                {
+                  "address": "0xfffffffffffffffffffffffffffffffffffffffe",
+                  "topics": [
+                    "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+                    "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+                    "0x00000000000000000000000070997970c51812dc3a010c7d01b50e0d17dc79c8"
+                  ],
+                  "data": "0x0000000000000000000000000000000000000000000000000000000000000001",
+                  "blockHash": "0x6565f63dbb705d19aceaf305596f121ce94e5dbd4a41093a5662b8530e0e65e4",
+                  "blockNumber": "0x3",
+                  "blockTimestamp": "0x6b1ce30c",
+                  "transactionHash": "0xe4fd282819ecbedd375e947f486a715a1ebc592ee9f09bf9e9a0c47e7cb519f1",
+                  "transactionIndex": "0x0",
+                  "logIndex": "0x0",
+                  "removed": false
+                }
+              ],
+              "returnData": "0x"
+            },
+            {
+              "status": "0x0",
+              "gasUsed": "0xbbc",
+              "executionGasUsed": "0xbbc",
+              "stateGasUsed": "0x0",
+              "logs": [],
+              "returnData": "0x"
+            }
+          ],
+          "returnData": "0x",
+          "logs": [
+            {
+              "address": "0xfffffffffffffffffffffffffffffffffffffffe",
+              "topics": [
+                "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+                "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+                "0x00000000000000000000000070997970c51812dc3a010c7d01b50e0d17dc79c8"
+              ],
+              "data": "0x0000000000000000000000000000000000000000000000000000000000000001",
+              "blockHash": "0x6565f63dbb705d19aceaf305596f121ce94e5dbd4a41093a5662b8530e0e65e4",
+              "blockNumber": "0x3",
+              "blockTimestamp": "0x6b1ce30c",
+              "transactionHash": "0xe4fd282819ecbedd375e947f486a715a1ebc592ee9f09bf9e9a0c47e7cb519f1",
+              "transactionIndex": "0x0",
+              "logIndex": "0x0",
+              "removed": false
+            }
+          ],
+          "gasUsed": "0x77b0",
+          "maxUsedGas": "0x77b0",
+          "status": "0x0",
+          "error": {
+            "code": -32015,
+            "message": "vm execution error: frame failed"
+          }
+        }
+      ]
+    }
+  ]
+}

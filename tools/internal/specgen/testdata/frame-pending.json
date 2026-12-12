@@ -1,0 +1,42 @@
+{
+  "type": "0x6",
+  "chainId": "0x1fcd",
+  "nonce": "0x0",
+  "from": "0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+  "frames": [
+    {
+      "mode": "0x3",
+      "flags": "0x0",
+      "target": "0x00000000000000000000000000000000000081a1",
+      "executionGas": "0xc1c",
+      "stateGas": "0x0",
+      "value": "0x0",
+      "data": "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb9226600000000000000000000000000000000000000000000000000000000000000000095604f3a29081d5100e4328d81b6fb73aa173d7d9beb0dd673c53f72dd40ebd5280e624445c08674f4f7b8e0b87701cd55a61d00c6f9b901683454975b3183ac"
+    },
+    {
+      "mode": "0x1",
+      "flags": "0x3",
+      "executionGas": "0x64",
+      "stateGas": "0x0",
+      "value": "0x0",
+      "data": "0x"
+    },
+    {
+      "mode": "0x2",
+      "flags": "0x0",
+      "target": "0x70997970c51812dc3a010c7d01b50e0d17dc79c8",
+      "executionGas": "0xbb8",
+      "stateGas": "0x0",
+      "value": "0x1",
+      "data": "0x"
+    }
+  ],
+  "maxPriorityFeePerGas": "0x0",
+  "maxFee": "0x30321a6f4d80",
+  "blobVersionedHashes": [],
+  "hash": "0xf2fa45f2cc749f74e0bfbc6a143d642db37cc554a2296186c3beec880f34d210",
+  "blockHash": null,
+  "blockNumber": null,
+  "transactionIndex": null,
+  "gasPrice": "0x721b0242"
+}

@@ -93,6 +93,8 @@ prev
 prevrandao
 PRs
 pyspelling
+qx
+qy
 randao
 rlp
 RLP's
@@ -124,6 +126,8 @@ url
 UTF
 UX
 validator
+verifier
+verifiers
 VM
 wei
 withdrawalv
