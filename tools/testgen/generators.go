@@ -4977,6 +4977,22 @@ var EthSimulateV1 = MethodTests{
 			},
 		},
 		{
+			Name:  "ethSimulate-invalid-empty-block-state-calls-32602",
+			About: "rejects an empty blockStateCalls array",
+			Run: func(ctx context.Context, t *T) error {
+				params := map[string]any{
+					"blockStateCalls": []any{},
+				}
+				var result any
+				err := t.rpc.CallContext(ctx, &result, "eth_simulateV1", params, "latest")
+				var rpcErr rpc.Error
+				if !errors.As(err, &rpcErr) || rpcErr.ErrorCode() != -32602 {
+					return fmt.Errorf("expected error -32602, got %v", err)
+				}
+				return nil
+			},
+		},
+		{
 			Name:  "ethSimulate-empty",
 			About: "simulates empty",
 			Run: func(ctx context.Context, t *T) error {
