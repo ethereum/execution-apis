@@ -67,9 +67,9 @@
     - name: eth_getTransactionByBlockHashAndIndex example
       params:
         - name: Block hash
-          value: '0xbf137c3a7a1ebdfac21252765e5d7f40d115c2757e4a4abee929be88c624fdb7'
+          value: '0x510efccf44a192e6e34bcb439a1947e24b86244280762cbb006858c237093fda'
         - name: Transaction index
-          value: '0x2'
+          value: '0x0'
       result:
         name: Transaction information
         value:
@@ -114,9 +114,9 @@
     - name: eth_getTransactionByBlockNumberAndIndex example
       params:
         - name: Block
-          value: '0x1442e'
+          value: '0x422'
         - name: Transaction index
-          value: '0x2'
+          value: '0x0'
       result:
         name: Transaction information
         value:
