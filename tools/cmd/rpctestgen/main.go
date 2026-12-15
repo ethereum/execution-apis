@@ -14,6 +14,10 @@ const (
 	PORT        string = "13375"
 	NETWORKPORT string = "13376"
 	AUTHPORT    string = "13377"
+
+	// RPCGASCAP is above the block gas limit, so no fixture depends on a
+	// client's default cap. forkenv.json passes it to the Hive clients.
+	RPCGASCAP uint64 = 1_000_000_000
 )
 
 type Args struct {

@@ -112,6 +112,7 @@ func (g *gethClient) Start(ctx context.Context, verbose bool) error {
 			fmt.Sprintf("--http.port=%s", PORT),
 			fmt.Sprintf("--authrpc.port=%s", AUTHPORT),
 			fmt.Sprintf("--authrpc.jwtsecret=%s", fmt.Sprintf("%s/jwt.hex", g.workdir)),
+			fmt.Sprintf("--rpc.gascap=%d", RPCGASCAP),
 		}
 	)
 	g.cmd = exec.CommandContext(ctx, g.path, options...)

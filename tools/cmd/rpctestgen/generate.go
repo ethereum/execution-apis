@@ -2,10 +2,12 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"time"
 
 	"github.com/cespare/cp"
@@ -167,7 +169,25 @@ func copyChainFiles(chainDir, outDir string) error {
 			return err
 		}
 	}
-	return nil
+	return setRPCGasCap(filepath.Join(outDir, "forkenv.json"))
+}
+
+// setRPCGasCap adds the RPC gas cap of the reference client to forkenv.json.
+func setRPCGasCap(path string) error {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	env := make(map[string]string)
+	if err := json.Unmarshal(data, &env); err != nil {
+		return err
+	}
+	env["HIVE_RPC_GAS_CAP"] = strconv.FormatUint(RPCGASCAP, 10)
+	out, err := json.MarshalIndent(env, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, out, 0644)
 }
 
 // tryConnection checks if a client's JSON-RPC API is accepting requests.
