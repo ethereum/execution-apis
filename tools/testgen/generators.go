@@ -6857,6 +6857,7 @@ tell this rule from "the last entry wins"; eth_call/call-move-two-precompiles-to
 						Calls: []TransactionArgs{{
 							From:  &common.Address{0xc0},
 							To:    &common.Address{0xc2},
+							Gas:   getUint64Ptr(50_000_000),
 							Input: &input,
 						}},
 					}},
