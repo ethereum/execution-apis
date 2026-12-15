@@ -69,7 +69,15 @@
       schema:
         $ref: '#/components/schemas/BlockNumberOrTag'
     - name: rewardPercentiles
-      description: A monotonically increasing list of percentile values. For each block in the requested range, the transactions will be sorted in ascending order by effective tip per gas and the corresponding effective tip for the percentile will be determined, accounting for gas consumed.
+      description: >-
+        A monotonically increasing list of percentile values. For each block in
+        the requested range, the transactions are sorted in ascending order by
+        effective tip per gas. For a block with transactions, let `G` be the sum
+        of the gasUsed of the block's receipts. The threshold is `G * p / 100`,
+        computed in IEEE 754 binary64 arithmetic in that order and truncated to
+        an integer. The reward at percentile `p` is the effective tip per gas of
+        the first transaction in that order at which the gas used so far, that
+        transaction included, is at least the threshold.
       required: true
       schema:
         title: rewardPercentiles
