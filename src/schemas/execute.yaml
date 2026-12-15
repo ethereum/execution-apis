@@ -30,6 +30,7 @@ BlockStateCalls:
   title: Array of block state calls to be executed at specific, optional block/state.
   description: "The size of this array may be limited depending on the client as a DOS protection. 256 is a common/recommended limit as it is the same limit used by BLOCKHASH opcode."
   type: array
+  minItems: 1
   items:
     type: object
     properties:
@@ -198,7 +199,11 @@ CallResultFailure:
           message:
             type: string
             pattern: "^execution reverted.*"
-        required: [code, message]
+          data:
+            title: Raw EVM revert data
+            $ref: '#/components/schemas/bytes'
+        required: [code, message, data]
+        additionalProperties: false
       - type: object
         properties:
           code:
@@ -206,6 +211,7 @@ CallResultFailure:
           message:
             type: string
         required: [code, message]
+        additionalProperties: false
 CallResultSuccess:
   title: Result of call success
   type: object
@@ -251,12 +257,12 @@ GenericCallTransaction:
       title: to address
       $ref: '#/components/schemas/address'
       description: |-
-        Default: 0x0
+        Default: null
     from:
       title: from address
       $ref: '#/components/schemas/address'
       description: |-
-        Default: null
+        Default: 0x0
     gas:
       title: gas limit
       description: |-
