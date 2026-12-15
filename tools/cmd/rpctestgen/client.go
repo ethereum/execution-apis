@@ -105,6 +105,8 @@ func (g *gethClient) Start(ctx context.Context, verbose bool) error {
 			fmt.Sprintf("--verbosity=%d", args.logLevelInt),
 			fmt.Sprintf("--port=%s", NETWORKPORT),
 			"--gcmode=archive",
+			// Pin the RPC gas cap so the fixtures don't change with geth's default.
+			"--rpc.gascap=50000000",
 			"--nodiscover",
 			"--http",
 			"--http.api=admin,eth,debug,net,txpool,testing",
