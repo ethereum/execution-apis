@@ -20,7 +20,7 @@ Unlike `eth_call`, `eth_simulateV1`'s calls are conducted inside blocks. We don'
 | sha3Uncles | Empty trie root |
 | withdrawals | Empty array |
 | uncles | Empty array |
-| blobBaseFee | When validation mode is true, blobBaseFee is calculated on what it should be according to EIP-4844 spec. When validation mode is false, the blobBaseFee is set to zero |
+| blobBaseFee | Calculated from the block's `excessBlobGas` with the blob parameters of the block's fork, whether or not validation is enabled |
 | number | Previous block number + 1 |
 | logsBloom | Calculated normally. The `traceTransfers` logs from `0xeeee...` are not part of the calculation |
 | receiptsRoot | Calculated normally |
@@ -38,7 +38,7 @@ After Amsterdam (EIP-7928) every block header carries a `blockAccessListHash`. A
 - State overrides (`nonce`, `balance`, `code`, `state`, `stateDiff`) are applied to the pre-state before the pre-execution system calls run. They are not recorded in the block access list at any index. They are reflected in `stateRoot`.
 - `movePrecompileToAddress` changes no state and is not recorded. A call to the address that received the precompile records that address like any other call target.
 - Pre-execution system calls (EIP-4788, EIP-2935) record at block access index `0`. Each call records at index `i + 1`. Post-execution system calls (EIP-7002, EIP-7251, EIP-8282) and the `withdrawals` from `blockOverrides` record at index `n + 1`, where `n` is the number of calls. This matches a real block.
-- Each call executes as a transaction with the gas price and blob gas price fields that the simulation uses. With `validation` disabled these are zero by default. A zero fee produces no balance change. The coinbase is accessed during fee accounting in every block that has at least one call, whether or not `validation` is enabled. It is included with empty change lists, and gets a balance change only when the fee is not zero. A block with no calls does not include it.
+- Each call executes as a transaction with the gas price and blob gas price fields that the simulation uses. With `validation` disabled, the gas price and `maxFeePerBlobGas` are zero by default. The block still computes `blobBaseFee`; a call that omits `maxFeePerBlobGas` or sets it to zero pays no blob fee, while a non-zero cap uses the normal blob fee checks and charges. A zero fee produces no balance change. The coinbase is accessed during fee accounting in every block that has at least one call, whether or not `validation` is enabled. It is included with empty change lists, and gets a balance change only when the fee is not zero. A block with no calls does not include it.
 - The sender nonce is incremented and recorded as a nonce change whether or not `validation` is enabled. Disabled validation skips the nonce check, not the increment.
 - Blocks that the simulation inserts to fill a gap in block numbers are processed like every other block. Their block access list contains the system calls only.
 
@@ -89,7 +89,7 @@ The EIP-8037 cap of `TX_MAX_TOTAL_GAS_LIMIT` (`2^32 - 1`) on the `gasLimit` of a
 EIP-2681 limits an account nonce to `2^64 - 1`. Whether or not `validation` is enabled, a call from a sender whose nonce is `2^64 - 1` ends the simulation, and eth_simulateV1 returns an error (see [Failures](#failures)). The nonce does not wrap to zero. Disabled validation skips the check that the transaction nonce equals the account nonce, not this limit.
 
 ## Overriding default values
-The default values of blocks and transactions can be overridden. For Transactions we allow overriding of variables `type`, `nonce`, `to`, `from`, `gas limit`, `value`, `input`, `gasPrice`, `maxPriorityFeePerGas`, `maxFeePerGas`, `accessList`, and for blocks we allow modifications of `number`, `time`, `gasLimit`, `feeRecipient`, `prevRandao`, `baseFeePerGas` and `blobBaseFee`:
+The default values of blocks and transactions can be overridden. For Transactions we allow overriding of variables `type`, `nonce`, `to`, `from`, `gas limit`, `value`, `input`, `gasPrice`, `maxPriorityFeePerGas`, `maxFeePerGas`, `accessList`, and for blocks we allow modifications of `number`, `time`, `gasLimit`, `feeRecipient`, `prevRandao`, `baseFeePerGas`, `withdrawals` and `blobBaseFee`:
 ```json
 "blockOverrides": {
 	"number": "0x14",
@@ -101,13 +101,15 @@ The default values of blocks and transactions can be overridden. For Transaction
 	"blobBaseFee": "0x15"
 },
 ```
-All the other fields are computed automatically (e.g. `stateRoot` and `gasUsed`) or kept as their default values (e.g. `uncles` or `withdrawals`). When overriding `number` and `time` variables for blocks, we automatically check that the block numbers and time fields are strictly increasing (we don't allow decreasing, or duplicated block numbers or times). If the block number is increased more than `1` compared to the previous block, new empty blocks are generated in between.
+All the other fields are computed automatically (e.g. `stateRoot` and `gasUsed`) or kept as their default values (e.g. `uncles`). When overriding `number` and `time` variables for blocks, we automatically check that the block numbers and time fields are strictly increasing (we don't allow decreasing, or duplicated block numbers or times). If the block number is increased more than `1` compared to the previous block, new empty blocks are generated in between.
 
 A client rejects a key in `blockOverrides` or in a `stateOverrides` account object that it does not support, with error code `-32602`. A client can treat a key that differs from a spec key only in case, such as `Code`, as the spec key. It then applies the key, and rejects two keys that differ only in case and name the same spec key, with error code `-32602`. A client can support other keys that the spec does not define. After the merge, a simulated block always has difficulty `0`, and a client rejects a `difficulty` override for such a block with error code `-32602`.
 
 Account state changes in `stateOverrides` (`nonce`, `balance`, `code`, `state`, `stateDiff`) are written to the simulation state and persist into subsequent blocks unless overridden or modified again. By contrast, each simulated block initializes its active precompile set from the fork rules for that block before applying that block's `stateOverrides`. Precompile overrides (`movePrecompileToAddress`, and replacing a precompile with `code`) are therefore scoped to the block in which they are specified: in later blocks that do not override that address again, calls to a precompile address execute the precompile again, and a moved precompile is no longer active at its destination address, even though any `code` written to an account remains in the state trie. Likewise, in a later block that does not override that address again, an EIP-7702 delegation to that precompile address runs empty code, although the code stays in the state.
 
 An interesting note here is that an user can specify block numbers and times of some blocks, but not for others. When block numbers of times are left unspecified, the default values will be used. After the blocks have been constructed, and default values are calculated, the blocks are checked that their block numbers and times are still valid.
+
+A computed number or time must also fit in a `uint64`. When the previous block's time plus the network block time exceeds `2^64 - 1`, for a block that leaves out `time` or for an empty block generated to fill a gap in block numbers, the client rejects the request with error code `-38021`. A computed block number above `2^64 - 1` is rejected with error code `-38020`. The value does not wrap to zero.
 
 ## ETH transfer logs
 When `traceTransfers` setting is enabled on `eth_simulateV1`, eth_simulate will return logs for ethereum transfers along with the normal logs sent by contracts. The ETH transfers are identical to ERC20 transfers, except the "sending contract" is address `0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee`.

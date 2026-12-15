@@ -446,6 +446,48 @@ var EthGetStorageValues = MethodTests{
 			},
 		},
 		{
+			Name:  "get-storage-values-empty-key-list",
+			About: "requests an address with an empty list of storage keys",
+			Run: func(ctx context.Context, t *T) error {
+				requests := map[common.Address][]common.Hash{
+					emitContract: {},
+				}
+				err := t.rpc.CallContext(ctx, nil, "eth_getStorageValues", requests, "latest")
+				if err == nil {
+					return fmt.Errorf("expected error for request without storage keys")
+				}
+				return nil
+			},
+		},
+		{
+			Name:  "get-storage-values-mixed-empty-key-list",
+			About: "requests one address with a storage key and another with an empty list of storage keys; the empty list is answered with an empty list",
+			Run: func(ctx context.Context, t *T) error {
+				requests := map[common.Address][]common.Hash{
+					emitContract: {common.Hash{}},
+					nonAccount:   {},
+				}
+				var result map[common.Address][]hexutil.Bytes
+				err := t.rpc.CallContext(ctx, &result, "eth_getStorageValues", requests, "latest")
+				if err != nil {
+					return err
+				}
+				if len(result) != 2 {
+					return fmt.Errorf("expected 2 addresses in result, got %d", len(result))
+				}
+				for addr, keys := range requests {
+					values, ok := result[addr]
+					if !ok {
+						return fmt.Errorf("missing address %s in result", addr)
+					}
+					if len(values) != len(keys) {
+						return fmt.Errorf("expected %d values for %s, got %d", len(keys), addr, len(values))
+					}
+				}
+				return nil
+			},
+		},
+		{
 			Name:  "get-storage-values-default-block",
 			About: "gets storage values with the block parameter omitted, which defaults to latest",
 			Run: func(ctx context.Context, t *T) error {
@@ -1994,7 +2036,139 @@ The request must not fail merely because the sender cannot afford the client's f
 				return t.rpc.CallContext(ctx, &result, "eth_estimateGas", msg, block)
 			},
 		},
+		{
+			Name:  "estimate-osaka-gas-cap-at-cap",
+			About: "estimates a contract creation on an Osaka block that needs a gas limit of exactly 2^24, the EIP-7825 cap, and uses gas close to it. The estimate is 2^24.",
+			Run: func(ctx context.Context, t *T) error {
+				return estimateOsakaGasCap(ctx, t, nil, osakaGasCapInitcode(params.MaxTxGas, 0, 10000))
+			},
+		},
+		{
+			Name:  "estimate-osaka-gas-cap-at-cap-refund",
+			About: "estimates a contract creation on an Osaka block that needs a gas limit of exactly 2^24 and gets a storage refund. The refund lowers the gas used, so an estimator can bisect above 2^24, but the estimate is 2^24.",
+			Run: func(ctx context.Context, t *T) error {
+				return estimateOsakaGasCap(ctx, t, nil, osakaGasCapInitcode(params.MaxTxGas, 13, 2000))
+			},
+		},
+		{
+			Name:  "estimate-osaka-gas-cap-request-above-cap",
+			About: "estimates a contract creation on an Osaka block with gas 2^25 in the request. The request is valid, the client uses 2^24 in its place, and the estimate is 2^24.",
+			Run: func(ctx context.Context, t *T) error {
+				gas := hexutil.Uint64(2 * params.MaxTxGas)
+				return estimateOsakaGasCap(ctx, t, &gas, osakaGasCapInitcode(params.MaxTxGas, 0, 10000))
+			},
+		},
+		{
+			Name:  "estimate-osaka-gas-cap-above-cap",
+			About: "estimates a contract creation on an Osaka block that needs a gas limit of 2^24 + 1, above the EIP-7825 cap. The creation reverts at 2^24, so the client returns the revert error.",
+			Run: func(ctx context.Context, t *T) error {
+				block, err := osakaGasCapBlock(t)
+				if err != nil {
+					return err
+				}
+				msg := map[string]any{
+					"from":  common.Address{0xaa},
+					"input": hexutil.Bytes(osakaGasCapInitcode(params.MaxTxGas+1, 0, 10000)),
+				}
+				var result any
+				err = t.rpc.CallContext(ctx, &result, "eth_estimateGas", msg, block)
+				var rpcErr rpc.Error
+				if !errors.As(err, &rpcErr) || rpcErr.ErrorCode() != 3 {
+					return fmt.Errorf("expected revert error 3, got %v", err)
+				}
+				return nil
+			},
+		},
 	},
+}
+
+// osakaGasCapBlock returns the last block before Amsterdam, where EIP-7825 is
+// active and EIP-8037 is not. Its gas limit must be above the cap, or the
+// cap would not decide the result.
+func osakaGasCapBlock(t *T) (hexutil.Uint64, error) {
+	block := lastBlockBeforeAmsterdam(t.chain)
+	if block.GasLimit() <= params.MaxTxGas {
+		return 0, fmt.Errorf("block gas limit %d is not above the EIP-7825 cap", block.GasLimit())
+	}
+	return hexutil.Uint64(block.NumberU64()), nil
+}
+
+func estimateOsakaGasCap(ctx context.Context, t *T, gas *hexutil.Uint64, initcode []byte) error {
+	block, err := osakaGasCapBlock(t)
+	if err != nil {
+		return err
+	}
+	msg := map[string]any{
+		"from":  common.Address{0xaa},
+		"input": hexutil.Bytes(initcode),
+	}
+	if gas != nil {
+		msg["gas"] = *gas
+	}
+	var got hexutil.Uint64
+	if err := t.rpc.CallContext(ctx, &got, "eth_estimateGas", msg, block); err != nil {
+		return err
+	}
+	if uint64(got) != params.MaxTxGas {
+		return fmt.Errorf("unexpected estimate (got: %d, want: %d)", got, params.MaxTxGas)
+	}
+	return nil
+}
+
+// osakaGasCapInitcode returns initcode that reverts unless the transaction gas
+// limit is at least minGasLimit. It then sets and clears refundSlots storage
+// slots, which earns a refund of 19900 gas each, and burns gas until remaining
+// is left. The gas used is then close to the gas limit, so an estimator's
+// optimistic guess, (gasUsed + refund + 2300) * 64/63, is above the EIP-7825 cap.
+func osakaGasCapInitcode(minGasLimit uint64, refundSlots int, remaining uint16) []byte {
+	code := func(threshold uint32) []byte {
+		c := []byte{
+			byte(vm.GAS),
+			byte(vm.PUSH4), byte(threshold >> 24), byte(threshold >> 16), byte(threshold >> 8), byte(threshold),
+			byte(vm.GT),
+			byte(vm.PUSH1), 0, // revert offset, set below
+			byte(vm.JUMPI),
+		}
+		for i := range refundSlots {
+			c = append(c,
+				byte(vm.PUSH1), 1, byte(vm.PUSH1), byte(i), byte(vm.SSTORE),
+				byte(vm.PUSH0), byte(vm.PUSH1), byte(i), byte(vm.SSTORE),
+			)
+		}
+		loop := byte(len(c))
+		c = append(c,
+			byte(vm.JUMPDEST),
+			byte(vm.PUSH2), byte(remaining>>8), byte(remaining),
+			byte(vm.GAS),
+			byte(vm.GT),
+			byte(vm.PUSH1), loop,
+			byte(vm.JUMPI),
+			byte(vm.STOP),
+		)
+		c[8] = byte(len(c))
+		return append(c,
+			byte(vm.JUMPDEST),
+			byte(vm.PUSH1), 0x20,
+			byte(vm.PUSH0),
+			byte(vm.REVERT),
+		)
+	}
+	// GAS returns the gas limit minus the intrinsic gas and its own cost of 2.
+	// The threshold is part of the calldata, so repeat until it is stable.
+	var threshold uint32
+	for range 3 {
+		c := code(threshold)
+		intrinsic := params.TxGasContractCreation + params.InitCodeWordGas*uint64((len(c)+31)/32)
+		for _, b := range c {
+			if b == 0 {
+				intrinsic += params.TxDataZeroGas
+			} else {
+				intrinsic += params.TxDataNonZeroGasEIP2028
+			}
+		}
+		threshold = uint32(minGasLimit - intrinsic - 2)
+	}
+	return code(threshold)
 }
 
 // EthEstimateGas stores a list of all tests against the method.
@@ -3159,7 +3333,7 @@ var EthBlobBaseFee = MethodTests{
 	[]Test{
 		{
 			Name:  "get-current-blobfee",
-			About: "gets the current blob fee in wei",
+			About: "gets the blob base fee of the next block in wei",
 			Run: func(ctx context.Context, t *T) error {
 				var result hexutil.Big
 				err := t.rpc.CallContext(ctx, &result, "eth_blobBaseFee")
@@ -4851,6 +5025,32 @@ var EthSimulateV1 = MethodTests{
 			},
 		},
 		{
+			Name:  "ethSimulate-blob-base-fee-without-validation",
+			About: "exposes the computed blob base fee without validation",
+			Run: func(ctx context.Context, t *T) error {
+				params := ethSimulateOpts{
+					BlockStateCalls: []CallBatch{{
+						StateOverrides: &StateOverride{
+							common.Address{0xc2}: OverrideAccount{Code: hex2Bytes("4a5f5260205ff3")},
+						},
+						Calls: []TransactionArgs{{
+							From: &common.Address{0xc0},
+							To:   &common.Address{0xc2},
+							Gas:  getUint64Ptr(0x186a0),
+						}},
+					}},
+				}
+				res := make([]blockResult, 0)
+				if err := t.rpc.Call(&res, "eth_simulateV1", params, "latest"); err != nil {
+					return err
+				}
+				if len(res) != len(params.BlockStateCalls) {
+					return fmt.Errorf("unexpected number of results (have: %d, want: %d)", len(res), len(params.BlockStateCalls))
+				}
+				return nil
+			},
+		},
+		{
 			Name:  "ethSimulate-simple",
 			About: "simulates a ethSimulate transfer",
 			Run: func(ctx context.Context, t *T) error {
@@ -4972,6 +5172,22 @@ var EthSimulateV1 = MethodTests{
 				res := make([]blockResult, 0)
 				if err := t.rpc.Call(&res, "eth_simulateV1", params, "latest"); err != nil {
 					return err
+				}
+				return nil
+			},
+		},
+		{
+			Name:  "ethSimulate-invalid-empty-block-state-calls-32602",
+			About: "rejects an empty blockStateCalls array",
+			Run: func(ctx context.Context, t *T) error {
+				params := map[string]any{
+					"blockStateCalls": []any{},
+				}
+				var result any
+				err := t.rpc.CallContext(ctx, &result, "eth_simulateV1", params, "latest")
+				var rpcErr rpc.Error
+				if !errors.As(err, &rpcErr) || rpcErr.ErrorCode() != -32602 {
+					return fmt.Errorf("expected error -32602, got %v", err)
 				}
 				return nil
 			},

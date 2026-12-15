@@ -426,6 +426,65 @@ var DebugTraceCall = MethodTests{
 			},
 		},
 		{
+			Name:             "calltracer-failed-frame-logs",
+			About:            "traces a call with withLog and stateOverrides at the last block before Amsterdam; a child frame logs, makes a logging call that succeeds, then halts on INVALID, so neither log is reported, and the root log after it takes index 0",
+			SpecOnly:         true,
+			ValidationScript: callFrameCompareScript,
+			Run: func(ctx context.Context, t *T) error {
+				sender, _ := t.chain.GetSender(0)
+				block := hexutil.Uint64(lastBlockBeforeAmsterdam(t.chain).NumberU64())
+				const (
+					rootAddr       = "0x00000000000000000000000000000000000000c1"
+					failingAddr    = "0x00000000000000000000000000000000000000c2"
+					grandchildAddr = "0x00000000000000000000000000000000000000c3"
+				)
+				grandchildCode := "0x60006000a000"
+				failingCode := "0x60006000a0" + "6000600060006000600073" + grandchildAddr[2:] + "5af150" + "fe"
+				rootCode := "0x6000600060006000600073" + failingAddr[2:] + "62010000f150" + "60006000a000"
+				call := map[string]interface{}{
+					"from": sender,
+					"to":   rootAddr,
+					"gas":  "0x100000",
+				}
+				cfg := callTracerCfgWith(map[string]interface{}{"withLog": true})
+				cfg["stateOverrides"] = map[string]interface{}{
+					rootAddr:       map[string]interface{}{"code": rootCode},
+					failingAddr:    map[string]interface{}{"code": failingCode},
+					grandchildAddr: map[string]interface{}{"code": grandchildCode},
+				}
+				var result map[string]interface{}
+				if err := t.rpc.CallContext(ctx, &result, "debug_traceCall", call, block, cfg); err != nil {
+					return err
+				}
+				if err := validateCallFrame(result, callTracerOpts{withLog: true}); err != nil {
+					return err
+				}
+				logs, _ := result["logs"].([]interface{})
+				if len(logs) != 1 {
+					return fmt.Errorf("root frame must carry exactly its own log, got %v", result["logs"])
+				}
+				if index := logs[0].(map[string]interface{})["index"]; index != "0x0" {
+					return fmt.Errorf("root log index must be 0x0, got %v", index)
+				}
+				calls, _ := result["calls"].([]interface{})
+				if len(calls) != 1 {
+					return fmt.Errorf("root frame must have one call, got %d", len(calls))
+				}
+				failing := calls[0].(map[string]interface{})
+				if _, ok := failing["error"]; !ok {
+					return fmt.Errorf("child frame must fail")
+				}
+				grandchildren, _ := failing["calls"].([]interface{})
+				if len(grandchildren) != 1 {
+					return fmt.Errorf("failing frame must have one call, got %d", len(grandchildren))
+				}
+				if _, ok := grandchildren[0].(map[string]interface{})["error"]; ok {
+					return fmt.Errorf("grandchild frame must succeed")
+				}
+				return nil
+			},
+		},
+		{
 			Name:  "calltracer-block-param-hash",
 			About: "traces a call with the block given by the hash of the last block before Amsterdam",
 			Run: func(ctx context.Context, t *T) error {
