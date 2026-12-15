@@ -87,6 +87,7 @@ var AllMethods = []MethodTests{
 	EthBlockNumber,
 	EthGetBlockByNumber,
 	EthGetBlockByHash,
+	EthGetBlockAccessList,
 	EthGetHeaderByNumber,
 	EthGetHeaderByHash,
 	EthGetProof,
@@ -887,6 +888,41 @@ var EthGetBlockByNumber = MethodTests{
 				_, err := t.eth.BlockByNumber(ctx, big.NewInt(1000))
 				if !errors.Is(err, ethereum.NotFound) {
 					return errors.New("get a non-existent block should return null")
+				}
+				return nil
+			},
+		},
+	},
+}
+
+// EthGetBlockAccessList stores a list of all tests against the method.
+var EthGetBlockAccessList = MethodTests{
+	"eth_getBlockAccessList",
+	[]Test{
+		{
+			Name:  "get-block-before-amsterdam",
+			About: "requests the access list of the last block before Amsterdam",
+			Run: func(ctx context.Context, t *T) error {
+				block := hexutil.Uint64(t.chain.BlockAtTime(*t.chain.Config().AmsterdamTime).NumberU64() - 1)
+				var result any
+				err := t.rpc.CallContext(ctx, &result, "eth_getBlockAccessList", block)
+				var rpcErr rpc.Error
+				if !errors.As(err, &rpcErr) || rpcErr.ErrorCode() != -32001 {
+					return fmt.Errorf("expected error -32001, got %v", err)
+				}
+				return nil
+			},
+		},
+		{
+			Name:  "get-pending",
+			About: "requests the access list of the pending block",
+			Run: func(ctx context.Context, t *T) error {
+				var result any
+				if err := t.rpc.CallContext(ctx, &result, "eth_getBlockAccessList", "pending"); err != nil {
+					return err
+				}
+				if result != nil {
+					return fmt.Errorf("expected null, got %v", result)
 				}
 				return nil
 			},
