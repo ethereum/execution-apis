@@ -66,6 +66,9 @@ AccountOverride:
   title: Details of an account to be overridden
   description: |-
     It is possible to override any kind of address (EOA's, contracts and precompiles). A `code` override on a precompile address replaces the precompile.
+    After the merge, a client MUST check each account written by an override after applying the overrides and any empty account removal. The client MUST reject the request with error code -32602 if the account has nonce 0, no code and at least one non-zero storage slot. The balance does not affect this check. An EIP-7702 delegation designator counts as code.
+    An override writes an account if it sets `nonce`, `balance`, `code`, `state` or a non-empty `stateDiff`. The check includes storage that the override leaves unchanged. A client MUST NOT discard a non-zero slot set by `state` or `stateDiff` to remove an empty account.
+    The client MUST check the state before the call executes. For `eth_simulateV1`, the client MUST check the state once per simulated block before the pre-execution system calls.
     A client MUST reject a key that it does not support with error code -32602. A client MAY treat a key that differs from a key defined in this schema only in case as that defined key. It MUST then apply the key, and MUST reject two keys that differ only in case and name the same defined key with error code -32602. A client MAY support other keys that this schema does not define.
   type: object
   not:
