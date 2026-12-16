@@ -84,7 +84,7 @@
   examples:
     - name: eth_getBlockByNumber example
       params:
-        - name: block
+        - name: Block
           value: '0x68b3'
         - name: Hydrated transactions
           value: false

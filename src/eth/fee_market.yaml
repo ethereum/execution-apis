@@ -152,7 +152,7 @@
       params:
         - name: blockCount
           value: '0x5'
-        - name: newestblock
+        - name: newestBlock
           value: 'latest'
         - name: rewardPercentiles
           value:
