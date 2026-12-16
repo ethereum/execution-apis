@@ -37,33 +37,45 @@
         name: Transaction pool content
         value:
           pending:
-            '0x0216d5032f356960cd3749c31ab34eeff21b3395':
+            '0x4e4b803e5b57d8f1e747e928a98cc50e948e8c82':
               '806':
                 blockHash: null
                 blockNumber: null
-                from: '0x0216d5032f356960cd3749c31ab34eeff21b3395'
+                blockTimestamp: null
+                from: '0x4e4b803e5b57d8f1e747e928a98cc50e948e8c82'
                 gas: '0x5208'
                 gasPrice: '0xba43b7400'
-                hash: '0xaf953a2d01f55cfe080c0c94150a60105e8ac3d51153058a1f03dd239dd08586'
+                hash: '0xadab78593684139f2a58791bc49406b08d4af5f9790fb1d0e5e855c18cf934bd'
                 input: '0x'
                 nonce: '0x326'
                 to: '0x7f69a91a3cf4be60020fb58b893b7cbb65376db8'
                 transactionIndex: null
                 value: '0x19a99f0cf456000'
+                type: '0x0'
+                chainId: '0x1'
+                v: '0x26'
+                r: '0x9cdfbfbb6201129c54cb2320cf47b1d80b323f3f5328f0db4e98ac3bc878836c'
+                s: '0x3372906d7ac3c38c076fafd7af400199e5cfac53b09c497823b2d2f4ccb97755'
           queued:
-            '0x0216d5032f356960cd3749c31ab34eeff21b3395':
+            '0x4e4b803e5b57d8f1e747e928a98cc50e948e8c82':
               '808':
                 blockHash: null
                 blockNumber: null
-                from: '0x0216d5032f356960cd3749c31ab34eeff21b3395'
+                blockTimestamp: null
+                from: '0x4e4b803e5b57d8f1e747e928a98cc50e948e8c82'
                 gas: '0x5208'
                 gasPrice: '0xba43b7400'
-                hash: '0x593f723c6f7abc7878c4927d2f1a0e6c5a6c0b4c9f5a7b2e3d4c5f6a7b8c9d0e'
+                hash: '0x40e612440b2fab9278ed36bf0ab11c79930b37911bcd8f25f6fd42ea404dae75'
                 input: '0x'
                 nonce: '0x328'
                 to: '0x7f69a91a3cf4be60020fb58b893b7cbb65376db8'
                 transactionIndex: null
                 value: '0x19a99f0cf456000'
+                type: '0x0'
+                chainId: '0x1'
+                v: '0x26'
+                r: '0xc8223aa87528b954d3c976267a9e3ed2d7034829073c2d61a728e3df7c2eb91b'
+                s: '0x6381c105b38e1d5170c3c88cadd042cffc6489f7e33f602b59115ddcc020afad'
 
 - name: txpool_contentFrom
   summary: Returns the transactions in the pool from a specific address.
@@ -83,7 +95,7 @@
     - name: txpool_contentFrom example
       params:
         - name: address
-          value: '0x0216d5032f356960cd3749c31ab34eeff21b3395'
+          value: '0x4e4b803e5b57d8f1e747e928a98cc50e948e8c82'
       result:
         name: Transaction pool content from address
         value:
@@ -91,14 +103,20 @@
             '806':
               blockHash: null
               blockNumber: null
-              from: '0x0216d5032f356960cd3749c31ab34eeff21b3395'
+              blockTimestamp: null
+              from: '0x4e4b803e5b57d8f1e747e928a98cc50e948e8c82'
               gas: '0x5208'
               gasPrice: '0xba43b7400'
-              hash: '0xaf953a2d01f55cfe080c0c94150a60105e8ac3d51153058a1f03dd239dd08586'
+              hash: '0xadab78593684139f2a58791bc49406b08d4af5f9790fb1d0e5e855c18cf934bd'
               input: '0x'
               nonce: '0x326'
               to: '0x7f69a91a3cf4be60020fb58b893b7cbb65376db8'
               transactionIndex: null
               value: '0x19a99f0cf456000'
+              type: '0x0'
+              chainId: '0x1'
+              v: '0x26'
+              r: '0x9cdfbfbb6201129c54cb2320cf47b1d80b323f3f5328f0db4e98ac3bc878836c'
+              s: '0x3372906d7ac3c38c076fafd7af400199e5cfac53b09c497823b2d2f4ccb97755'
           queued: {}
 
