@@ -27,7 +27,15 @@
         name: Base fee
         value: '0x3b9aca00'
 - name: eth_blobBaseFee
-  summary: Returns the base fee per blob gas in wei.
+  summary: Returns the base fee per blob gas of the next block in wei.
+  description: >-
+    The next block is the child of the latest block. Its excess blob gas and
+    its base fee per blob gas use the blob parameters in force at the
+    timestamp of the latest block, also when a fork activates before the next
+    block. When the blob parameters change at the next block, the result can
+    differ from the base fee per blob gas that block will have. The result
+    equals the last entry of `baseFeePerBlobGas` in the result of
+    `eth_feeHistory` with `newestBlock` set to `latest`.
   params: []
   result:
     name: Blob gas base fee
@@ -69,7 +77,15 @@
       schema:
         $ref: '#/components/schemas/BlockNumberOrTag'
     - name: rewardPercentiles
-      description: A monotonically increasing list of percentile values. For each block in the requested range, the transactions will be sorted in ascending order by effective tip per gas and the corresponding effective tip for the percentile will be determined, accounting for gas consumed.
+      description: >-
+        A monotonically increasing list of percentile values. For each block in
+        the requested range, the transactions are sorted in ascending order by
+        effective tip per gas. For a block with transactions, let `G` be the sum
+        of the gasUsed of the block's receipts. The threshold is `G * p / 100`,
+        computed in IEEE 754 binary64 arithmetic in that order and truncated to
+        an integer. The reward at percentile `p` is the effective tip per gas of
+        the first transaction in that order at which the gas used so far, that
+        transaction included, is at least the threshold.
       required: true
       schema:
         title: rewardPercentiles
@@ -103,7 +119,7 @@
             $ref: '#/components/schemas/uint'
         baseFeePerBlobGas:
           title: baseFeePerBlobGasArray
-          description: An array of block base fees per blob gas. This includes the next block after the newest of the returned range, because this value can be derived from the newest block. Zeroes are returned for pre-EIP-4844 blocks.
+          description: An array of block base fees per blob gas. This includes the next block after the newest of the returned range, because this value can be derived from the newest block. The entry of the next block uses the blob parameters in force at the timestamp of the newest block. When the blob parameters change at that next block, this entry can differ from the base fee per blob gas the block has. Zeroes are returned for pre-EIP-4844 blocks.
           type: array
           items:
             $ref: '#/components/schemas/uint'
@@ -136,7 +152,7 @@
       params:
         - name: blockCount
           value: '0x5'
-        - name: newestblock
+        - name: newestBlock
           value: 'latest'
         - name: rewardPercentiles
           value:
@@ -145,7 +161,7 @@
       result:
         name: Fee history result
         value:
-          oldestblock: '0x10b52f'
+          oldestBlock: '0x10b52f'
           baseFeePerGas:
             - '0x3fa63a3f'
             - '0x37f999ee'
