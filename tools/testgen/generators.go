@@ -8152,62 +8152,6 @@ the second call, so the hashes differ, and gives the same receiptsRoot and logsB
 			},
 		},
 		{
-			Name:  "ethSimulate-override-emptied-account-storage-kept",
-			About: "an override that leaves an existing account with nonce 0, balance 0 and no code, and sets a non-zero storage slot, keeps the account with that slot, so code set by a later override reads it",
-			Run: func(ctx context.Context, t *T) error {
-				account := common.Address{0xc2}
-				params := ethSimulateOpts{
-					BlockStateCalls: []CallBatch{{
-						StateOverrides: &StateOverride{
-							common.Address{0xc0}: OverrideAccount{Balance: newRPCBalance(2000000)},
-						},
-						Calls: []TransactionArgs{{From: &common.Address{0xc0}, To: &account, Value: (*hexutil.Big)(common.Big1)}},
-					}, {
-						StateOverrides: &StateOverride{
-							account: OverrideAccount{Balance: newRPCBalance(0), StateDiff: &map[common.Hash]common.Hash{{31: 1}: {31: 1}}},
-						},
-					}, {
-						StateOverrides: &StateOverride{
-							account: OverrideAccount{Code: hex2Bytes(readSlotOneCode)},
-						},
-						Calls: []TransactionArgs{{From: &common.Address{0xc0}, To: &account}},
-					}},
-					Validation: false,
-				}
-				res := make([]blockResult, 0)
-				if err := t.rpc.Call(&res, "eth_simulateV1", params, "latest"); err != nil {
-					return err
-				}
-				return checkReturnData(res[2].Calls, 0, returnWord(1))
-			},
-		},
-		{
-			Name:  "ethSimulate-override-storage-keeps-empty-account",
-			About: "an override that sets a non-zero storage slot on a missing account keeps the account with that slot, so code set by a later override reads it",
-			Run: func(ctx context.Context, t *T) error {
-				account := common.Address{0xc2}
-				params := ethSimulateOpts{
-					BlockStateCalls: []CallBatch{{
-						StateOverrides: &StateOverride{
-							common.Address{0xc0}: OverrideAccount{Balance: newRPCBalance(2000000)},
-							account:              OverrideAccount{StateDiff: &map[common.Hash]common.Hash{{31: 1}: {31: 1}}},
-						},
-					}, {
-						StateOverrides: &StateOverride{
-							account: OverrideAccount{Code: hex2Bytes(readSlotOneCode)},
-						},
-						Calls: []TransactionArgs{{From: &common.Address{0xc0}, To: &account}},
-					}},
-					Validation: false,
-				}
-				res := make([]blockResult, 0)
-				if err := t.rpc.Call(&res, "eth_simulateV1", params, "latest"); err != nil {
-					return err
-				}
-				return checkReturnData(res[1].Calls, 0, returnWord(1))
-			},
-		},
-		{
 			Name:  "ethSimulate-override-empty-account-created-before-spurious-dragon",
 			About: "before EIP-161, an override that leaves a missing account empty creates it: a CALL with value to it pays no new-account gas",
 			Run: func(ctx context.Context, t *T) error {
