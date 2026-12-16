@@ -339,7 +339,7 @@
     - name: debug_traceTransaction example (callTracer)
       params:
         - name: Transaction hash
-          value: '0xdd8cf045113754c306ba9ac8ac8786235e33bc5c087678084ef260a2a583f127'
+          value: '0x3fbac8b19b59077cd29bbacc3815d73577b45a4d976cae80b04c98c793684c07'
         - name: TraceConfig
           value:
             tracer: callTracer
@@ -350,13 +350,12 @@
         name: Transaction trace (callTracer)
         value:
           type: CALL
-          from: '0xfe3b557e8fb62b89f4916b721be55ceb828dbd73'
-          to: '0x0100000000000000000000000000000000000000'
-          value: '0x0'
-          gas: '0x1a49e'
-          gasUsed: '0x1a49e'
+          from: '0x7435ed30a8b4aeb0877cef0c6e8cffe834eb865f'
+          to: '0xc7b99a164efd027a93f147376cc7da7c67c6bbe0'
+          value: '0x1'
+          gas: '0x5208'
+          gasUsed: '0x5208'
           input: '0x'
-          output: '0x'
 
 - name: debug_traceCall
   summary: Executes a call and returns its trace.
@@ -440,4 +439,3 @@
           gas: '0x1a49e'
           gasUsed: '0x5208'
           input: '0x'
-          output: '0x'

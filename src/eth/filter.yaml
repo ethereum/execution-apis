@@ -20,7 +20,7 @@
             topics: []
       result:
         name: Filter identifier
-        value: '0x01'
+        value: '0x1'
 - name: eth_newBlockFilter
   summary: Creates a filter in the node, allowing for later polling. Registers client interest in new blocks, and returns an identifier.
   params: []
@@ -33,7 +33,7 @@
       params: []
       result:
         name: Filter identifier
-        value: '0x01'
+        value: '0x1'
 - name: eth_newPendingTransactionFilter
   summary: Creates a filter in the node, allowing for later polling. Registers client interest in new transactions, and returns an identifier.
   params: []
@@ -46,7 +46,7 @@
       params: []
       result:
         name: Filter identifier
-        value: '0x01'
+        value: '0x1'
 - name: eth_uninstallFilter
   summary: Uninstalls a filter with given id.
   params:
@@ -62,7 +62,7 @@
     - name: eth_uninstallFilter example
       params:
         - name: Filter identifier
-          value: '0x01'
+          value: '0x1'
       result:
         name: Success
         value: true
@@ -81,7 +81,7 @@
     - name: eth_getFilterChanges example
       params:
         - name: Filter identifier
-          value: '0x01'
+          value: '0x1'
       result:
         name: Log objects
         value:
@@ -122,7 +122,7 @@
     - name: eth_getFilterLogs example
       params:
         - name: Filter identifier
-          value: '0x01'
+          value: '0x1'
       result:
         name: Log objects
         value:
