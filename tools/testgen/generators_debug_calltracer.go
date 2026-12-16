@@ -386,6 +386,27 @@ var DebugTraceCall = MethodTests{
 			},
 		},
 		{
+			Name:  "calltracer-storage-only-merge",
+			About: "accept a storage-only override before the merge and reject it at the first post-merge block",
+			Run: func(ctx context.Context, t *T) error {
+				target := common.Address{0xc2}
+				sender, _ := t.chain.GetSender(0)
+				call := TransactionArgs{From: &sender, To: &target, Gas: new(hexutil.Uint64(0x100000))}
+				cfg := map[string]any{
+					"tracer": "callTracer",
+					"stateOverrides": StateOverride{target: OverrideAccount{
+						StateDiff: &map[common.Hash]common.Hash{{1}: {1}},
+					}},
+				}
+				merge := hexutil.Uint64(firstForkBlock(t.chain, "Paris"))
+				var result map[string]any
+				if err := t.rpc.CallContext(ctx, &result, "debug_traceCall", call, merge-1, cfg); err != nil {
+					return err
+				}
+				return expectStorageOverrideError(t.rpc.CallContext(ctx, nil, "debug_traceCall", call, merge, cfg))
+			},
+		},
+		{
 			Name:  "calltracer-state-override",
 			About: "traces a call with stateOverrides replacing the callee code at the last block before Amsterdam; the trace reflects the overridden code",
 			Run: func(ctx context.Context, t *T) error {

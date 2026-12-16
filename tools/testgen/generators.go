@@ -7662,6 +7662,22 @@ the second call, so the hashes differ, and gives the same receiptsRoot and logsB
 				return nil
 			},
 		},
+		storageOverrideTest("storage-only-32602", "reject storage on an empty account", true,
+			OverrideAccount{State: &map[common.Hash]common.Hash{{1}: {1}}}),
+		storageOverrideTest("funded-storage-32602", "reject storage on a funded account with zero nonce and no code", true,
+			OverrideAccount{Balance: newRPCBalance(1), StateDiff: &map[common.Hash]common.Hash{{1}: {1}}}),
+		storageOverrideTest("inherited-storage-32602", "reject a second block that clears code but leaves a non-zero slot", true,
+			OverrideAccount{Balance: newRPCBalance(1), Code: hex2Bytes("00"), State: &map[common.Hash]common.Hash{{1}: {1}, {2}: {2}}},
+			OverrideAccount{Code: hex2Bytes(""), StateDiff: &map[common.Hash]common.Hash{{1}: {}}}),
+		storageOverrideTest("last-slot-cleared", "allow a second block that clears code and the last non-zero slot", false,
+			OverrideAccount{Balance: newRPCBalance(1), Code: hex2Bytes("00"), State: &map[common.Hash]common.Hash{{1}: {1}}},
+			OverrideAccount{Code: hex2Bytes(""), StateDiff: &map[common.Hash]common.Hash{{1}: {}}}),
+		storageOverrideTest("storage-with-nonce", "allow storage on an account with nonce 1 and no code", false,
+			OverrideAccount{Nonce: new(hexutil.Uint64(1)), StateDiff: &map[common.Hash]common.Hash{{1}: {1}}}),
+		storageOverrideTest("storage-with-delegation", "an EIP-7702 delegation counts as code for a storage override", false,
+			OverrideAccount{Code: hex2Bytes("ef0100c300000000000000000000000000000000000000"), StateDiff: &map[common.Hash]common.Hash{{1}: {1}}}),
+		storageOverrideTest("storage-with-code", "allow storage on an account with code and zero nonce", false,
+			OverrideAccount{Code: hex2Bytes("00"), State: &map[common.Hash]common.Hash{{1}: {1}}}),
 		{
 			Name:  "ethSimulate-override-state-clears-existing-storage",
 			About: "override the state of an account whose storage is already set on chain; slots not listed in the override read as zero",
@@ -9367,6 +9383,35 @@ func checkReturnData(calls []callResult, idx int, want string) error {
 	}
 	if have := common.Bytes2Hex(calls[idx].ReturnData); have != want {
 		return fmt.Errorf("call %d: unexpected return data (have: %s, want: %s)", idx, have, want)
+	}
+	return nil
+}
+
+func storageOverrideTest(name, about string, reject bool, overrides ...OverrideAccount) Test {
+	return Test{
+		Name:  "ethSimulate-override-" + name,
+		About: about,
+		Run: func(ctx context.Context, t *T) error {
+			var opts ethSimulateOpts
+			for _, account := range overrides {
+				opts.BlockStateCalls = append(opts.BlockStateCalls, CallBatch{
+					StateOverrides: &StateOverride{common.Address{0xc2}: account},
+				})
+			}
+			var result []blockResult
+			err := t.rpc.CallContext(ctx, &result, "eth_simulateV1", opts, "latest")
+			if reject {
+				return expectStorageOverrideError(err)
+			}
+			return err
+		},
+	}
+}
+
+func expectStorageOverrideError(err error) error {
+	var rpcErr rpc.Error
+	if !errors.As(err, &rpcErr) || rpcErr.ErrorCode() != -32602 {
+		return fmt.Errorf("expected -32602 for storage override, got %v", err)
 	}
 	return nil
 }
