@@ -641,9 +641,8 @@ var DebugTraceTransaction = MethodTests{
 			SpecOnly:         true,
 			ValidationScript: structLogCompareScript,
 			Run: func(ctx context.Context, t *T) error {
-				// The calltree reads opcode 0x44. Before the merge it is DIFFICULTY in
-				// every client; after it the spec names it PREVRANDAO, which geth does
-				// not yet do.
+				// The calltree reads opcode 0x44. Before the merge it is DIFFICULTY;
+				// after it the spec names it PREVRANDAO.
 				hash, err := lastTxIn(t, t.chain.txinfo.CallTreeTxs, "before the merge", func(b *types.Block) bool {
 					return b.Difficulty().Sign() > 0
 				})

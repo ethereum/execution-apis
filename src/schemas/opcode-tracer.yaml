@@ -278,7 +278,9 @@ OpcodeTransactionTrace:
       minimum: 0
     failed:
       title: failed
-      description: Whether the transaction execution failed (reverted or ran out of gas).
+      description: >-
+        Whether the transaction execution failed: it reverted or halted
+        exceptionally, for example out of gas or on an invalid opcode.
       type: boolean
     returnValue:
       title: return value

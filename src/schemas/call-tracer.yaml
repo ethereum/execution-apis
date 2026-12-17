@@ -134,8 +134,8 @@ CallFrame:
       description: >-
         Logs emitted by this frame. Only present when the withLog tracer
         option is set. MUST be omitted when the frame emitted no logs, and
-        MUST be omitted from reverted frames and their descendants, whose logs
-        never take effect.
+        MUST be omitted from failed frames (reverted, or halted with any other
+        error) and their descendants, whose logs never take effect.
       type: array
       items:
         $ref: '#/components/schemas/CallLog'
@@ -179,7 +179,7 @@ CallLog:
         The log's index within the block: the number of logs that took effect
         in the block before this one, counting the logs of all preceding
         transactions. It MUST equal the logIndex of the same log in the
-        transaction receipt. Logs of reverted frames never take effect and do
+        transaction receipt. Logs of failed frames never take effect and do
         not consume an index, and onlyTopCall does not change the numbering.
         For debug_traceCall, where no receipt exists, numbering starts at zero
         for the traced call.
