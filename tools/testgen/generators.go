@@ -3,6 +3,7 @@ package testgen
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -7405,6 +7406,195 @@ the second call, so the hashes differ, and gives the same receiptsRoot and logsB
 					return err
 				}
 				return nil
+			},
+		},
+		{
+			Name:  "ethSimulate-precompile-code-override-warm",
+			About: "after a code override, BALANCE and EIP-7702 delegation both pay the warm access cost for the precompile address",
+			Run: func(ctx context.Context, t *T) error {
+				source := common.HexToAddress("0x02")
+				authority := common.HexToAddress("0xbbbb")
+				balance, delegation := common.Address{0xc3}, common.Address{0xc4}
+				// GAS brackets PUSH2, BALANCE, POP and the second GAS (7 gas plus the access).
+				// STATICCALL adds four PUSH0s, GAS and a cold access to the authority.
+				opts := ethSimulateOpts{BlockStateCalls: []CallBatch{{
+					StateOverrides: &StateOverride{
+						source:     OverrideAccount{Code: hex2Bytes("00")},
+						authority:  OverrideAccount{Code: hex2Bytes("ef0100" + common.Bytes2Hex(source[:]))},
+						balance:    OverrideAccount{Code: hex2Bytes("5a61000231505a90035f5260205ff3")},
+						delegation: OverrideAccount{Code: hex2Bytes("5a5f5f5f5f61bbbb5afa505a90035f5260205ff3")},
+					},
+					Calls: []TransactionArgs{
+						{From: &common.Address{0xc0}, To: &balance},
+						{From: &common.Address{0xc0}, To: &delegation},
+					},
+				}}}
+				var res []blockResult
+				block := t.chain.BlockAtTime(*t.chain.Config().PragueTime)
+				if err := t.rpc.Call(&res, "eth_simulateV1", opts, hexutil.Uint64(block.NumberU64())); err != nil {
+					return err
+				}
+				if err := checkReturnData(res[0].Calls, 0, fmt.Sprintf("%064x", 7+params.WarmStorageReadCostEIP2929)); err != nil {
+					return err
+				}
+				return checkReturnData(res[0].Calls, 1, fmt.Sprintf("%064x", 17+params.ColdAccountAccessCostEIP2929+params.WarmStorageReadCostEIP2929))
+			},
+		},
+		{
+			Name:  "ethSimulate-precompile-move-warm",
+			About: "after a move, BALANCE pays the warm access cost at the source and the cold access cost at the destination",
+			Run: func(ctx context.Context, t *T) error {
+				source, destination := common.HexToAddress("0x02"), common.HexToAddress("0x1234")
+				atSource, atDestination := common.Address{0xc3}, common.Address{0xc4}
+				// Each call measures BALANCE plus 7 gas for PUSH2, POP and the second GAS.
+				opts := ethSimulateOpts{BlockStateCalls: []CallBatch{{
+					StateOverrides: &StateOverride{
+						source:        OverrideAccount{MovePrecompileToAddress: &destination},
+						atSource:      OverrideAccount{Code: hex2Bytes("5a61000231505a90035f5260205ff3")},
+						atDestination: OverrideAccount{Code: hex2Bytes("5a61123431505a90035f5260205ff3")},
+					},
+					Calls: []TransactionArgs{
+						{From: &common.Address{0xc0}, To: &atSource},
+						{From: &common.Address{0xc0}, To: &atDestination},
+					},
+				}}}
+				var res []blockResult
+				block := t.chain.BlockAtTime(*t.chain.Config().PragueTime)
+				if err := t.rpc.Call(&res, "eth_simulateV1", opts, hexutil.Uint64(block.NumberU64())); err != nil {
+					return err
+				}
+				if err := checkReturnData(res[0].Calls, 0, fmt.Sprintf("%064x", 7+params.WarmStorageReadCostEIP2929)); err != nil {
+					return err
+				}
+				return checkReturnData(res[0].Calls, 1, fmt.Sprintf("%064x", 7+params.ColdAccountAccessCostEIP2929))
+			},
+		},
+		{
+			Name:  "ethSimulate-delegation-to-precompile",
+			About: "a call to an account that delegates to the sha256 precompile address runs empty code, as EIP-7702 requires",
+			Run: func(ctx context.Context, t *T) error {
+				authority := common.Address{0xc3}
+				params := ethSimulateOpts{
+					BlockStateCalls: []CallBatch{{
+						StateOverrides: &StateOverride{
+							authority: OverrideAccount{Code: hex2Bytes("ef01000000000000000000000000000000000000000002")},
+						},
+						Calls: []TransactionArgs{{
+							From:  &common.Address{0xc0},
+							To:    &authority,
+							Input: hex2Bytes("1234"),
+						}},
+					}},
+				}
+				res := make([]blockResult, 0)
+				if err := t.rpc.Call(&res, "eth_simulateV1", params, "latest"); err != nil {
+					return err
+				}
+				return checkReturnData(res[0].Calls, 0, "")
+			},
+		},
+		{
+			Name:  "ethSimulate-delegation-to-overridden-precompile",
+			About: "a code override turns off the sha256 precompile; a call to an account that delegates to its address runs the override code",
+			Run: func(ctx context.Context, t *T) error {
+				sha256Address := common.BytesToAddress(*hex2Bytes("0000000000000000000000000000000000000002"))
+				authority := common.Address{0xc3}
+				params := ethSimulateOpts{
+					BlockStateCalls: []CallBatch{{
+						StateOverrides: &StateOverride{
+							sha256Address: OverrideAccount{Code: hex2Bytes(returnWordCode(42))},
+							authority:     OverrideAccount{Code: hex2Bytes("ef01000000000000000000000000000000000000000002")},
+						},
+						Calls: []TransactionArgs{{
+							From:  &common.Address{0xc0},
+							To:    &authority,
+							Input: hex2Bytes("1234"),
+						}},
+					}},
+				}
+				res := make([]blockResult, 0)
+				if err := t.rpc.Call(&res, "eth_simulateV1", params, "latest"); err != nil {
+					return err
+				}
+				return checkReturnData(res[0].Calls, 0, returnWord(42))
+			},
+		},
+		{
+			Name:  "ethSimulate-delegation-to-moved-precompile",
+			About: "sha256 moves without a code override; a direct call to the destination runs sha256, and a call to an account that delegates to the sha256 address returns empty output",
+			Run: func(ctx context.Context, t *T) error {
+				sha256Address := common.BytesToAddress(*hex2Bytes("0000000000000000000000000000000000000002"))
+				sha256MovedToAddress := common.BytesToAddress(*hex2Bytes("0000000000000000000000000000000000123456"))
+				authority := common.Address{0xc3}
+				params := ethSimulateOpts{
+					BlockStateCalls: []CallBatch{{
+						StateOverrides: &StateOverride{
+							sha256Address: OverrideAccount{MovePrecompileToAddress: &sha256MovedToAddress},
+							authority:     OverrideAccount{Code: hex2Bytes("ef01000000000000000000000000000000000000000002")},
+						},
+						Calls: []TransactionArgs{
+							{
+								From:  &common.Address{0xc0},
+								To:    &authority,
+								Input: hex2Bytes("1234"),
+							},
+							{
+								From:  &common.Address{0xc0},
+								To:    &sha256MovedToAddress,
+								Input: hex2Bytes("1234"),
+							},
+						},
+					}},
+				}
+				res := make([]blockResult, 0)
+				if err := t.rpc.Call(&res, "eth_simulateV1", params, "latest"); err != nil {
+					return err
+				}
+				if err := checkReturnData(res[0].Calls, 0, ""); err != nil {
+					return err
+				}
+				hash := sha256.Sum256(common.Hex2Bytes("1234"))
+				return checkReturnData(res[0].Calls, 1, common.Bytes2Hex(hash[:]))
+			},
+		},
+		{
+			Name:  "ethSimulate-delegation-to-move-destination-with-code",
+			About: "sha256 moves onto the callme contract; a direct call to the destination runs sha256, and a call to an account that delegates to the destination runs the callme bytecode",
+			Run: func(ctx context.Context, t *T) error {
+				sha256Address := common.BytesToAddress(*hex2Bytes("0000000000000000000000000000000000000002"))
+				callme := t.chain.txinfo.CallMeContract.Addr
+				authority := common.Address{0xc3}
+				params := ethSimulateOpts{
+					BlockStateCalls: []CallBatch{{
+						StateOverrides: &StateOverride{
+							sha256Address: OverrideAccount{MovePrecompileToAddress: &callme},
+							authority:     OverrideAccount{Code: hex2Bytes("ef0100" + common.Bytes2Hex(callme.Bytes()))},
+						},
+						Calls: []TransactionArgs{
+							{
+								From:  &common.Address{0xc0},
+								To:    &callme,
+								Input: hex2Bytes("ff01"),
+							},
+							{
+								From:  &common.Address{0xc0},
+								To:    &authority,
+								Input: hex2Bytes("ff01"),
+							},
+						},
+					}},
+				}
+				res := make([]blockResult, 0)
+				if err := t.rpc.Call(&res, "eth_simulateV1", params, "latest"); err != nil {
+					return err
+				}
+				hash := sha256.Sum256(common.Hex2Bytes("ff01"))
+				if err := checkReturnData(res[0].Calls, 0, common.Bytes2Hex(hash[:])); err != nil {
+					return err
+				}
+				// callme returns 0xffee for the input 0xff01.
+				// See https://github.com/ethereum/hive/blob/master/cmd/hivechain/contracts/callme.eas
+				return checkReturnData(res[0].Calls, 1, "ffee")
 			},
 		},
 		{
