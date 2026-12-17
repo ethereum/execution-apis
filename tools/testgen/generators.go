@@ -1580,6 +1580,15 @@ returns 0x2a. The override must apply.`,
 			},
 		},
 		{
+			Name:  "call-invalid-state-and-statediff",
+			About: "Rejects state and stateDiff on the same account, even when both maps are empty.",
+			Run: func(ctx context.Context, t *T) error {
+				empty := map[common.Hash]common.Hash{}
+				overrides := StateOverride{overrideProbe: {State: &empty, StateDiff: &empty}}
+				return checkCallRejected(ctx, t, overrides, -32602)
+			},
+		},
+		{
 			Name: "call-move-precompile",
 			About: `Moves the identity precompile (0x04) to 0x1000, then calls 0x1000 and 0x04 with the
 word 0x2a and returns both outputs. Identity must run at 0x1000, and 0x04 must have no code.`,
@@ -1651,7 +1660,7 @@ order of the entries; identity would return 96 bytes.`,
 					overrideProbe:                 {Code: hex2Bytes("00")},
 					common.HexToAddress("0x5555"): {MovePrecompileToAddress: &movedIdentity},
 				}
-				return checkCallRejected(ctx, t, overrides)
+				return checkCallRejected(ctx, t, overrides, -32000)
 			},
 		},
 		{
@@ -1663,7 +1672,7 @@ order of the entries; identity would return 96 bytes.`,
 					overrideProbe: {Code: hex2Bytes("00")},
 					identity:      {MovePrecompileToAddress: &identity},
 				}
-				return checkCallRejected(ctx, t, overrides)
+				return checkCallRejected(ctx, t, overrides, -32000)
 			},
 		},
 		{
@@ -1673,7 +1682,7 @@ The request must be rejected with error code -32000.`,
 			Run: func(ctx context.Context, t *T) error {
 				overrides := moveIdentityOverrides("00")
 				overrides[movedIdentity] = OverrideAccount{Balance: newRPCBalance(1)}
-				return checkCallRejected(ctx, t, overrides)
+				return checkCallRejected(ctx, t, overrides, -32000)
 			},
 		},
 	},
@@ -9421,12 +9430,12 @@ func checkCallGas(ctx context.Context, t *T, overrides StateOverride, want uint6
 	return nil
 }
 
-func checkCallRejected(ctx context.Context, t *T, overrides StateOverride) error {
+func checkCallRejected(ctx context.Context, t *T, overrides StateOverride, want int) error {
 	var result hexutil.Bytes
 	err := callBeforeAmsterdam(ctx, t, overrides, &result)
 	var rpcErr rpc.Error
-	if !errors.As(err, &rpcErr) || rpcErr.ErrorCode() != -32000 {
-		return fmt.Errorf("expected error code -32000, got %v", err)
+	if !errors.As(err, &rpcErr) || rpcErr.ErrorCode() != want {
+		return fmt.Errorf("expected error code %d, got %v", want, err)
 	}
 	return nil
 }
