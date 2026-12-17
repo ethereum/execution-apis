@@ -49,7 +49,7 @@ func TestFrameReadAPIs(t *testing.T) {
 			tests = append(tests, testCase{"pending", method, pending, method == "eth_getTransactionByHash"})
 		}
 		// The recorded transaction leads with a secp256k1 proof frame.
-		claim := mined["frames"].([]any)[0].(map[string]any)["data"].(string)[:130]
+		claim := mined["frames"].([]any)[0].(map[string]any)["data"].(string)[:134]
 		for _, variant := range []struct {
 			name  string
 			valid bool
@@ -57,7 +57,8 @@ func TestFrameReadAPIs(t *testing.T) {
 			{"empty nonce keys", true},
 			{"nonce keys", false},
 			{"no proof frames", true},
-			{"p256 proof", true},
+			{"leanSPHINCS proof", true},
+			{"contract verifier 0x81a2", true},
 			{"contract verifier proof", true},
 			{"claim", false},
 			{"invalid proof", false},
@@ -83,8 +84,10 @@ func TestFrameReadAPIs(t *testing.T) {
 				value["nonceKeys"] = []any{"0x1", "0x2"}
 			case "no proof frames":
 				value["frames"] = frames[1:]
-			case "p256 proof":
-				proof["target"], proof["data"] = "0x00000000000000000000000000000000000081a2", claim+strings.Repeat("1", 256)
+			case "leanSPHINCS proof":
+				proof["target"], proof["data"] = "0x00000000000000000000000000000000000081a3", "0x2828"+strings.Repeat("1", 80)+strings.Repeat("0", 80)+strings.Repeat("1", 2*6772)
+			case "contract verifier 0x81a2":
+				proof["target"], proof["data"] = "0x00000000000000000000000000000000000081a2", claim+"abcd"
 			case "contract verifier proof":
 				proof["target"], proof["data"] = "0x2222222222222222222222222222222222222222", claim
 			case "claim":
@@ -141,7 +144,7 @@ func TestFrameReadAPIs(t *testing.T) {
 				txs[1].(object)["nonceKeys"] = []any{"0x1"}
 			case "claim":
 				proof := txs[1].(object)["frames"].([]any)[0].(object)
-				proof["data"] = proof["data"].(string)[:130]
+				proof["data"] = proof["data"].(string)[:134]
 			case "mixed hash and object":
 				txs[0] = txs[0].(object)["hash"]
 			}

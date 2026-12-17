@@ -70,7 +70,7 @@ func TestFramePendingAPIs(t *testing.T) {
 			}
 		case "claim":
 			proof := tx["frames"].([]any)[0].(map[string]any)
-			proof["data"] = proof["data"].(string)[:130]
+			proof["data"] = proof["data"].(string)[:134]
 			valid = false
 		case "mined metadata":
 			tx["blockNumber"] = "0x1"

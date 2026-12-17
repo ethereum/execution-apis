@@ -64,21 +64,21 @@ func TestFrameReceiptAPIs(t *testing.T) {
 		// Schema examples only; gas and rollback behavior require client execution tests.
 		// The first receipt belongs to a leading proof frame.
 		frames := []any{
-			object{"status": "0x1", "gasUsed": "0xc1c", "executionGasUsed": "0xc1c", "stateGasUsed": "0x0", "logs": []any{}},
-			object{"status": "0x1", "gasUsed": "0x100", "executionGasUsed": "0x100", "stateGasUsed": "0x0", "logs": []any{}},
-			object{"status": "0x1", "gasUsed": "0x300", "executionGasUsed": "0x100", "stateGasUsed": "0x200", "logs": []any{log}},
+			object{"status": "0x1", "outcome": "succeeded", "gasUsed": "0xc1c", "executionGasUsed": "0xc1c", "stateGasUsed": "0x0", "logs": []any{}},
+			object{"status": "0x1", "outcome": "succeeded", "gasUsed": "0x100", "executionGasUsed": "0x100", "stateGasUsed": "0x0", "logs": []any{}},
+			object{"status": "0x1", "outcome": "succeeded", "gasUsed": "0x300", "executionGasUsed": "0x100", "stateGasUsed": "0x200", "logs": []any{log}},
 		}
 		if scenario == "independent failure" {
 			receipt["status"] = "0x0"
-			frames = append(frames, object{"status": "0x0", "gasUsed": "0x100", "executionGasUsed": "0x100", "stateGasUsed": "0x0", "logs": []any{}})
+			frames = append(frames, object{"status": "0x0", "outcome": "failed", "gasUsed": "0x100", "executionGasUsed": "0x100", "stateGasUsed": "0x0", "logs": []any{}})
 		}
 		if scenario == "atomic rollback" {
 			receipt["status"] = "0x0"
-			frames[2] = object{"status": "0x1", "gasUsed": "0x100", "executionGasUsed": "0x100", "stateGasUsed": "0x0", "logs": []any{}}
+			frames[2] = object{"status": "0x1", "outcome": "rolledBack", "gasUsed": "0x100", "executionGasUsed": "0x100", "stateGasUsed": "0x0", "logs": []any{}}
 			frames = append(frames,
-				object{"status": "0x0", "gasUsed": "0x100", "executionGasUsed": "0x100", "stateGasUsed": "0x0", "logs": []any{}},
-				object{"status": "0x2", "gasUsed": "0x0", "executionGasUsed": "0x0", "stateGasUsed": "0x0", "logs": []any{}},
-				object{"status": "0x1", "gasUsed": "0x300", "executionGasUsed": "0x100", "stateGasUsed": "0x200", "logs": []any{log}})
+				object{"status": "0x0", "outcome": "failed", "gasUsed": "0x100", "executionGasUsed": "0x100", "stateGasUsed": "0x0", "logs": []any{}},
+				object{"status": "0x2", "outcome": "skipped", "gasUsed": "0x0", "executionGasUsed": "0x0", "stateGasUsed": "0x0", "logs": []any{}},
+				object{"status": "0x1", "outcome": "succeeded", "gasUsed": "0x300", "executionGasUsed": "0x100", "stateGasUsed": "0x200", "logs": []any{log}})
 		}
 		receipt["frameReceipts"], receipt["logs"] = frames, []any{log}
 		for _, method := range []string{"eth_getTransactionReceipt", "eth_getBlockReceipts"} {
@@ -109,10 +109,27 @@ func TestFrameReceiptAPIs(t *testing.T) {
 			generator.types[method] = generator.methods[method]["result"].(object)["schema"].(object)
 			tests = append(tests, testCase{scenario, method, []any{log}, true})
 		}
-		for _, missing := range []string{"status", "gasUsed", "executionGasUsed", "stateGasUsed", "logs"} {
-			frame := object{"status": "0x1", "gasUsed": "0x300", "executionGasUsed": "0x100", "stateGasUsed": "0x200", "logs": []any{}}
+		for _, missing := range []string{"status", "outcome", "gasUsed", "executionGasUsed", "stateGasUsed", "logs"} {
+			frame := object{"status": "0x1", "outcome": "succeeded", "gasUsed": "0x300", "executionGasUsed": "0x100", "stateGasUsed": "0x200", "logs": []any{}}
 			delete(frame, missing)
 			tests = append(tests, testCase{"missing " + missing, "FrameReceipt", frame, false})
+		}
+		// The outcome must agree with the status.
+		for _, tc := range []struct {
+			status, outcome string
+			valid           bool
+		}{
+			{"0x1", "succeeded", true},
+			{"0x1", "rolledBack", true},
+			{"0x1", "failed", false},
+			{"0x0", "failed", true},
+			{"0x0", "rolledBack", false},
+			{"0x2", "skipped", true},
+			{"0x2", "succeeded", false},
+			{"0x1", "reverted", false},
+		} {
+			frame := object{"status": tc.status, "outcome": tc.outcome, "gasUsed": "0x0", "executionGasUsed": "0x0", "stateGasUsed": "0x0", "logs": []any{}}
+			tests = append(tests, testCase{"status " + tc.status + " " + tc.outcome, "FrameReceipt", frame, tc.valid})
 		}
 		badLog := object{"transactionHash": receipt["transactionHash"], "frameIndex": "0x1"}
 		tests = append(tests, testCase{"no frame index extension", "Log", badLog, false})

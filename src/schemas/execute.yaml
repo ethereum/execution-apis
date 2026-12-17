@@ -346,8 +346,11 @@ GenericCallTransaction:
 FrameResult:
   title: Frame simulation result
   type: object
+  allOf:
+    - $ref: '#/components/schemas/FrameOutcome'
   required:
     - status
+    - outcome
     - gasUsed
     - executionGasUsed
     - stateGasUsed
@@ -356,6 +359,8 @@ FrameResult:
   properties:
     status:
       $ref: '#/components/schemas/FrameReceipt/properties/status'
+    outcome:
+      $ref: '#/components/schemas/FrameReceipt/properties/outcome'
     gasUsed:
       $ref: '#/components/schemas/FrameReceipt/properties/gasUsed'
     executionGasUsed:

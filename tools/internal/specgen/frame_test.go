@@ -32,12 +32,13 @@ func TestFrameComponents(t *testing.T) {
 		},
 	}
 	frame := `{"mode":"0x1","flags":"0x3","target":null,"executionGas":"0x10000","stateGas":"0x0","value":"0x0","data":"0x"}`
-	// A proof frame's data is key || msg || proof; a zero msg claims the signature hash.
-	claim := "0x" + strings.Repeat("0", 24) + strings.Repeat("1", 40) + strings.Repeat("0", 64)
+	// A proof frame's data is k || m || key || msg || proof; a zero msg of 32 or 40 bytes claims the signature hash.
+	claim := "0x2020" + strings.Repeat("0", 24) + strings.Repeat("1", 40) + strings.Repeat("0", 64)
+	leanClaim := "0x2828" + strings.Repeat("1", 80) + strings.Repeat("0", 80)
 	proofFrame := func(verifier, data string) string {
 		return `{"mode":"0x3","flags":"0x0","target":` + verifier + `,"executionGas":"0xc1c","stateGas":"0x0","value":"0x0","data":"` + data + `"}`
 	}
-	const secp256k1, p256, leanSphincs = `"0x00000000000000000000000000000000000081a1"`, `"0x00000000000000000000000000000000000081a2"`, `"0x00000000000000000000000000000000000081a3"`
+	const secp256k1, leanSphincs = `"0x00000000000000000000000000000000000081a1"`, `"0x00000000000000000000000000000000000081a3"`
 	contract := `"0x2222222222222222222222222222222222222222"`
 	secpProof := claim + "00" + strings.Repeat("1", 128)
 	proof := proofFrame(secp256k1, secpProof)
@@ -74,21 +75,29 @@ func TestFrameComponents(t *testing.T) {
 		{"secp256k1 recovery id 27", "Frame", proofFrame(secp256k1, claim+"1b"+strings.Repeat("1", 128)), false},
 		{"short secp256k1 proof", "Frame", proofFrame(secp256k1, claim+"00"+strings.Repeat("1", 126)), false},
 		{"long secp256k1 proof", "Frame", proofFrame(secp256k1, secpProof+"11"), false},
+		{"unpadded secp256k1 key", "Frame", proofFrame(secp256k1, "0x2020"+strings.Repeat("1", 64)+strings.Repeat("0", 64)), false},
+		{"secp256k1 40-byte msg", "Frame", proofFrame(secp256k1, "0x2028"+claim[6:]+strings.Repeat("0", 16)), false},
+		{"secp256k1 zero key", "Frame", proofFrame(secp256k1, "0x2020"+strings.Repeat("0", 128)), false},
 		{"checksummed verifier", "Frame", proofFrame(`"0x00000000000000000000000000000000000081A1"`, claim+"11"), false},
-		{"p256 proof", "Frame", proofFrame(p256, claim+strings.Repeat("1", 256)), true},
-		{"p256 claim", "Frame", proofFrame(p256, claim), true},
-		{"short p256 proof", "Frame", proofFrame(p256, claim+strings.Repeat("1", 254)), false},
-		{"leanSPHINCS proof", "Frame", proofFrame(leanSphincs, claim+strings.Repeat("1", 2*7740)), true},
-		{"leanSPHINCS claim", "Frame", proofFrame(leanSphincs, claim), true},
-		{"short leanSPHINCS proof", "Frame", proofFrame(leanSphincs, claim+strings.Repeat("1", 2*7739)), false},
+		{"leanSPHINCS proof", "Frame", proofFrame(leanSphincs, leanClaim+strings.Repeat("1", 2*6772)), true},
+		{"leanSPHINCS claim", "Frame", proofFrame(leanSphincs, leanClaim), true},
+		{"short leanSPHINCS proof", "Frame", proofFrame(leanSphincs, leanClaim+strings.Repeat("1", 2*6771)), false},
+		{"long leanSPHINCS proof", "Frame", proofFrame(leanSphincs, leanClaim+strings.Repeat("1", 2*6773)), false},
+		{"devnet-0 leanSPHINCS proof", "Frame", proofFrame(leanSphincs, leanClaim+strings.Repeat("1", 2*5646)), false},
+		{"leanSPHINCS 32-byte msg", "Frame", proofFrame(leanSphincs, "0x2820"+strings.Repeat("1", 80)+strings.Repeat("0", 80)), false},
+		{"leanSPHINCS zero key", "Frame", proofFrame(leanSphincs, "0x2828"+strings.Repeat("0", 160)), false},
+		{"former P-256 verifier", "Frame", proofFrame(`"0x00000000000000000000000000000000000081a2"`, claim+"abcd"), true},
 		{"contract verifier proof", "Frame", proofFrame(contract, claim+"abcd"), true},
 		{"contract verifier empty proof", "Frame", proofFrame(contract, claim), true},
+		{"contract verifier long claim", "Frame", proofFrame(contract, "0x4040"+strings.Repeat("1", 256)), true},
+		{"contract verifier key too short", "Frame", proofFrame(contract, "0x1f20"+strings.Repeat("1", 126)), false},
+		{"contract verifier msg too long", "Frame", proofFrame(contract, "0x2041"+strings.Repeat("1", 194)), false},
 		{"sender verifier", "Frame", proofFrame(`null`, claim+"abcd"), true},
 		{"omitted verifier", "Frame", strings.Replace(proofFrame(contract, claim), `"target":`+contract+`,`, ``, 1), true},
-		{"explicit message", "Frame", proofFrame(secp256k1, claim[:66]+strings.Repeat("2", 64)+"00"+strings.Repeat("1", 128)), true},
-		{"short claim", "Frame", proofFrame(contract, claim[:128]), false},
+		{"explicit message", "Frame", proofFrame(secp256k1, claim[:70]+strings.Repeat("2", 64)+"00"+strings.Repeat("1", 128)), true},
+		{"devnet-0 claim", "Frame", proofFrame(secp256k1, claim[6:]+"00"+strings.Repeat("1", 128)), false},
+		{"short claim", "Frame", proofFrame(contract, claim[:132]), false},
 		{"empty proof data", "Frame", proofFrame(contract, "0x"), false},
-		{"zero key", "Frame", proofFrame(contract, "0x"+strings.Repeat("0", 128)+"abcd"), false},
 		{"proof flags", "Frame", strings.ReplaceAll(proof, `"flags":"0x0"`, `"flags":"0x1"`), false},
 		{"proof batch", "Frame", strings.ReplaceAll(proof, `"flags":"0x0"`, `"flags":"0x4"`), false},
 		{"proof value", "Frame", strings.ReplaceAll(proof, `"value":"0x0"`, `"value":"0x1"`), false},
@@ -135,8 +144,8 @@ func TestFrameComponents(t *testing.T) {
 	}{
 		{"secp256k1 proof", proof, true},
 		{"secp256k1 claim", proofFrame(secp256k1, claim), false},
-		{"p256 claim", proofFrame(p256, claim), false},
-		{"leanSPHINCS claim", proofFrame(leanSphincs, claim), false},
+		{"leanSPHINCS proof", proofFrame(leanSphincs, leanClaim+strings.Repeat("1", 2*6772)), true},
+		{"leanSPHINCS claim", proofFrame(leanSphincs, leanClaim), false},
 		{"contract verifier empty proof", proofFrame(contract, claim), true},
 		{"sender verifier empty proof", proofFrame(`null`, claim), true},
 	} {

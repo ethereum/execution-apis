@@ -42,19 +42,19 @@ func TestFrameSimulateAPIs(t *testing.T) {
 	}
 	var tests []testCase
 	for _, variant := range []string{"success", "failure", "atomic rollback", "missing frame gas", "invalid return bytes", "malformed error"} {
-		frame := object{"status": "0x1", "gasUsed": "0x300", "executionGasUsed": "0x100", "stateGasUsed": "0x200", "logs": []any{}, "returnData": "0xabcd"}
+		frame := object{"status": "0x1", "outcome": "succeeded", "gasUsed": "0x300", "executionGasUsed": "0x100", "stateGasUsed": "0x200", "logs": []any{}, "returnData": "0xabcd"}
 		result := object{"status": "0x1", "gasUsed": "0x4000", "logs": []any{}, "returnData": "0xabcd", "payer": "0x3333333333333333333333333333333333333333", "frameResults": []any{frame}}
 		valid := true
 		switch variant {
 		case "failure", "atomic rollback":
 			result["status"], result["returnData"] = "0x0", "0xdead"
 			result["error"] = object{"code": 3, "message": "execution reverted", "data": "0xdead"}
-			frame["status"], frame["gasUsed"], frame["stateGasUsed"], frame["returnData"], frame["error"] = "0x0", "0x100", "0x0", "0xdead", result["error"]
+			frame["status"], frame["outcome"], frame["gasUsed"], frame["stateGasUsed"], frame["returnData"], frame["error"] = "0x0", "failed", "0x100", "0x0", "0xdead", result["error"]
 			if variant == "atomic rollback" {
 				result["frameResults"] = []any{
-					object{"status": "0x1", "gasUsed": "0x100", "executionGasUsed": "0x100", "stateGasUsed": "0x0", "logs": []any{}, "returnData": "0xabcd"},
+					object{"status": "0x1", "outcome": "rolledBack", "gasUsed": "0x100", "executionGasUsed": "0x100", "stateGasUsed": "0x0", "logs": []any{}, "returnData": "0xabcd"},
 					frame,
-					object{"status": "0x2", "gasUsed": "0x0", "executionGasUsed": "0x0", "stateGasUsed": "0x0", "logs": []any{}, "returnData": "0x"},
+					object{"status": "0x2", "outcome": "skipped", "gasUsed": "0x0", "executionGasUsed": "0x0", "stateGasUsed": "0x0", "logs": []any{}, "returnData": "0x"},
 				}
 			}
 		case "missing frame gas":
@@ -93,7 +93,7 @@ func TestFrameSimulateAPIs(t *testing.T) {
 				tx = keyed
 			}
 			block["transactions"] = []any{tx}
-			block["calls"] = []any{object{"status": "0x1", "gasUsed": "0x4000", "logs": []any{}, "returnData": "0xabcd", "payer": fullTx["from"], "frameResults": []any{object{"status": "0x1", "gasUsed": "0x100", "executionGasUsed": "0x100", "stateGasUsed": "0x0", "logs": []any{}, "returnData": "0xabcd"}}}}
+			block["calls"] = []any{object{"status": "0x1", "gasUsed": "0x4000", "logs": []any{}, "returnData": "0xabcd", "payer": fullTx["from"], "frameResults": []any{object{"status": "0x1", "outcome": "succeeded", "gasUsed": "0x100", "executionGasUsed": "0x100", "stateGasUsed": "0x0", "logs": []any{}, "returnData": "0xabcd"}}}}
 			tests = append(tests, testCase{"frame block result " + variant, "EthSimulateResult", blocks, variant != "nonce keys"})
 		}
 
@@ -102,6 +102,8 @@ func TestFrameSimulateAPIs(t *testing.T) {
 	request := object{"blockStateCalls": []any{object{"calls": []any{object{"type": "0x6", "nonceKeys": []any{"0x1"}, "nonce": "0x0", "frames": []any{object{"mode": "0x1"}}}}}}}
 	tests = append(tests, testCase{"keyed request", "SimulateRequest", request, false})
 	// Recorded hegota-devnet-0 reth simulation: a signed proof frame, a transfer, and a reverting frame.
+	// Its claim is converted to the hegota-devnet-1 encoding by prefixing k = m = 32, so its signature and hashes
+	// refer to the original encoding, and each frame result gains the outcome reth does not return yet.
 	recorded := readFrameFixture(t, "frame-simulate")
 	tests = append(tests,
 		testCase{"recorded request", "SimulateRequest", recorded["request"].([]any)[0], true},

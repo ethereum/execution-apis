@@ -46,16 +46,28 @@ FrameReceipt:
   type: object
   required:
     - status
+    - outcome
     - gasUsed
     - executionGasUsed
     - stateGasUsed
     - logs
   additionalProperties: false
+  allOf:
+    - $ref: '#/components/schemas/FrameOutcome'
   properties:
     status:
       title: status
       description: 1 on execution success, 0 on failure, and 2 when skipped because an atomic batch failed. Executed frames retain their status when a later frame causes batch rollback.
       $ref: '#/components/schemas/uint'
+    outcome:
+      title: outcome
+      description: The effect of the frame. succeeded when its status is 1 and its effects survive; rolledBack when its status is 1 but a frame with status 0 in the same atomic batch rolled back its effects; failed when its status is 0; skipped when its status is 2.
+      type: string
+      enum:
+        - succeeded
+        - rolledBack
+        - failed
+        - skipped
     gasUsed:
       title: gas used
       description: The sum of executionGasUsed and stateGasUsed. Excludes intrinsic costs and transaction-level refunds and calldata floor adjustments.
@@ -66,14 +78,35 @@ FrameReceipt:
       $ref: '#/components/schemas/uint'
     stateGasUsed:
       title: state gas used
-      description: Final state gas attributed to this frame after all transaction refills and rollbacks. Zero for reverted, rolled-back, or skipped frames.
+      description: Final state gas attributed to this frame after all transaction refills and rollbacks. Zero unless outcome is succeeded.
       $ref: '#/components/schemas/uint'
     logs:
       title: logs
-      description: Surviving logs in emission order. Empty for reverted, rolled-back, or skipped frames. Logs retain their block-global indexes.
+      description: Surviving logs in emission order. Empty unless outcome is succeeded. Logs retain their block-global indexes.
       type: array
       items:
         $ref: '#/components/schemas/Log'
+FrameOutcome:
+  title: frame outcome
+  description: Pairs a frame status with the outcomes it allows.
+  anyOf:
+    - properties:
+        status:
+          const: '0x1'
+        outcome:
+          enum:
+            - succeeded
+            - rolledBack
+    - properties:
+        status:
+          const: '0x0'
+        outcome:
+          const: failed
+    - properties:
+        status:
+          const: '0x2'
+        outcome:
+          const: skipped
 ReceiptInfo:
   type: object
   title: Receipt information
@@ -163,7 +196,7 @@ ReceiptInfo:
         $ref: '#/components/schemas/FrameReceipt'
     effectiveGasPrice:
       title: effective gas price
-      description: The actual value per gas deducted from the sender's account. Before EIP-1559, this is equal to the transaction's gas price. After, it is equal to baseFeePerGas + min(maxFeePerGas - baseFeePerGas, maxPriorityFeePerGas). For EIP-8141 transactions, it is the GASPRICE value defined by EIP-8141.
+      description: The actual value per gas deducted from the sender's account. Before EIP-1559, this is equal to the transaction's gas price. After, it is equal to baseFeePerGas + min(maxFeePerGas - baseFeePerGas, maxPriorityFeePerGas). For EIP-8141 transactions, it is the GASPRICE value defined by EIP-8141. For frame transactions, gasUsed multiplied by effectiveGasPrice is a lower bound on the payer's non-blob fee and may understate the amount paid.
       $ref: '#/components/schemas/uint'
     blobGasPrice:
       title: blob gas price

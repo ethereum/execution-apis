@@ -47,7 +47,7 @@ func TestFrameFillAPIs(t *testing.T) {
 		valid        bool
 	}
 	tests := []testCase{{"partial request", "FillRequest", request, true}, {"filled envelope", "FillResult", result, true}}
-	for _, variant := range []string{"omitted nonce keys", "nonce keys", "complete proof", "invalid proof", "proof flags", "proof state gas", "missing chain", "missing nonce", "missing fee", "missing execution gas", "missing state gas", "missing tx"} {
+	for _, variant := range []string{"omitted nonce keys", "nonce keys", "complete proof", "contract verifier placeholder", "leanSPHINCS claim", "invalid proof", "proof flags", "proof state gas", "missing chain", "missing nonce", "missing fee", "missing execution gas", "missing state gas", "missing tx"} {
 		data, err := json.Marshal(result)
 		if err != nil {
 			t.Fatal(err)
@@ -57,7 +57,8 @@ func TestFrameFillAPIs(t *testing.T) {
 			t.Fatal(err)
 		}
 		tx := response["tx"].(map[string]any)
-		// The recorded fill keeps the leading secp256k1 claim without its proof.
+		// The recorded fill keeps the leading secp256k1 claim without its proof. Its claim is converted
+		// to the hegota-devnet-1 encoding by prefixing k = m = 32.
 		proof := tx["frames"].([]any)[0].(map[string]any)
 		claim := proof["data"].(string)
 		valid := false
@@ -69,6 +70,13 @@ func TestFrameFillAPIs(t *testing.T) {
 			tx["nonceKeys"] = []any{"0x1"}
 		case "complete proof":
 			proof["data"] = claim + "01" + strings.Repeat("11", 64)
+			valid = true
+		case "contract verifier placeholder":
+			// The signature hash commits only to a proof's length, so fill keeps zero bytes of the final length.
+			proof["target"], proof["data"] = "0x2222222222222222222222222222222222222222", claim+strings.Repeat("00", 96)
+			valid = true
+		case "leanSPHINCS claim":
+			proof["target"], proof["data"] = "0x00000000000000000000000000000000000081a3", "0x2828"+strings.Repeat("1", 80)+strings.Repeat("0", 80)
 			valid = true
 		case "invalid proof":
 			proof["data"] = claim + "abcd"

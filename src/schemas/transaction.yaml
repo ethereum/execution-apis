@@ -42,7 +42,7 @@ Frame:
       $ref: '#/components/schemas/uint'
     data:
       title: data
-      description: Calldata of the frame, or the claim and proof of a PROOF frame.
+      description: Calldata of the frame, or the claim and proof of a PROOF frame. A VERIFY frame targeting the expiry verifier (0x81413f0cF12e9b6a49B1D0439E081c577D57FfFf) carries exactly 8 bytes, a big-endian expiry timestamp, and has zero flags, value, and state gas. A transaction has at most one such frame.
       $ref: '#/components/schemas/bytes'
   if:
     required:
@@ -55,11 +55,11 @@ Frame:
 FrameProof:
   title: EIP-8141 proof frame
   description: |
-    A PROOF frame proves the claim (verifier, key, msg), where the verifier is the frame target. Its data is key (32 bytes) || msg (32 bytes) || proof. The key is nonzero, and an address key is left-padded to 32 bytes. A zero msg claims the transaction signature hash.
+    A PROOF frame proves the claim (verifier, key, msg), where the verifier is the frame target. Its data is claim || proof, where claim is k (1 byte) || m (1 byte) || key (k bytes) || msg (m bytes), and k and m are lengths from 32 to 64 bytes. Data shorter than its claim is invalid. The key is not all zero bytes, and an address key is left-padded to 32 bytes. A msg of exactly 32 or 40 zero bytes claims the 32-byte or 40-byte transaction signature hash; any other msg is literal. The proof is the rest of the data and may be empty.
 
-    The protocol verifiers are secp256k1 (0x00000000000000000000000000000000000081a1, proof v || r || s with v of 0 or 1), P-256 (0x00000000000000000000000000000000000081a2, proof r || s || qx || qy), and leanSPHINCS (0x00000000000000000000000000000000000081a3, proof of 7740 bytes). Each scalar or coordinate occupies 32 bytes. Any other target is a contract verifier, whose proof has no fixed length.
+    The protocol verifiers are secp256k1 (0x00000000000000000000000000000000000081a1) and leanSPHINCS (0x00000000000000000000000000000000000081a3), and each fixes its claim and proof lengths. A secp256k1 claim has a padded signer address key and a 32-byte msg, and its proof is v || r || s, with v of 0 or 1 and r and s of 32 bytes each. A leanSPHINCS claim has a 40-byte public key and a 40-byte msg, and its proof is a 6772-byte signature. Any other target, including 0x00000000000000000000000000000000000081a2, is a contract verifier, whose claim and proof lengths are its own.
 
-    A protocol verifier proof may be omitted, leaving only the claim, to fill, call, or estimate a transaction before it is signed. The signature hash commits to each proof's length rather than its bytes.
+    A protocol verifier proof may be omitted, leaving only the claim, to fill, call, or estimate a transaction before it is signed. The signature hash commits to each proof's length rather than its bytes, so a contract verifier proof that is not yet known may be carried as zero bytes of its final length.
   type: object
   properties:
     flags:
@@ -71,10 +71,8 @@ FrameProof:
     data:
       title: claim and proof
       type: string
-      pattern: ^0x([0-9a-f]{2}){64,}$
-      not:
-        title: Zero key
-        pattern: ^0x0{64}
+      pattern: ^0x(2[0-9a-f]|3[0-9a-f]|40){2}([0-9a-f]{2})*$
+      minLength: 134
   anyOf:
     - title: Contract verifier
       not:
@@ -83,31 +81,32 @@ FrameProof:
         properties:
           target:
             type: string
-            pattern: ^0x0{36}81[aA][1-3]$
+            pattern: ^0x0{36}81[aA][13]$
     - title: secp256k1 verifier
       properties:
         target:
           pattern: ^0x0{36}81[aA]1$
         data:
-          pattern: ^0x[0-9a-f]{128}(0[01][0-9a-f]{128})?$
-    - title: P-256 verifier
-      properties:
-        target:
-          pattern: ^0x0{36}81[aA]2$
-        data:
-          anyOf:
-            - maxLength: 130
-            - minLength: 386
-              maxLength: 386
+          pattern: ^0x20200{24}[0-9a-f]{40}[0-9a-f]{64}(0[01][0-9a-f]{128})?$
+          not:
+            title: Zero key
+            pattern: ^0x20200{64}
     - title: leanSPHINCS verifier
       properties:
         target:
           pattern: ^0x0{36}81[aA]3$
         data:
+          pattern: ^0x2828
+          not:
+            title: Zero key
+            pattern: ^0x28280{80}
           anyOf:
-            - maxLength: 130
-            - minLength: 15610
-              maxLength: 15610
+            - title: claim
+              maxLength: 166
+              minLength: 166
+            - title: claim and proof
+              maxLength: 13710
+              minLength: 13710
 Transaction8141Unsigned:
   title: EIP-8141 transaction
   description: Frame transaction. Signatures and other proofs are carried by its leading PROOF frames.
@@ -665,9 +664,9 @@ Transaction8141:
               const: '0x3'
             target:
               type: string
-              pattern: ^0x0{36}81[aA][1-3]$
+              pattern: ^0x0{36}81[aA][13]$
             data:
-              pattern: ^0x[0-9a-f]{128}$
+              pattern: ^0x(2020[0-9a-f]{128}|2828[0-9a-f]{160})$
 TransactionSigned:
   oneOf:
     - $ref: '#/components/schemas/Transaction8141'

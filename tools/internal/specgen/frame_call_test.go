@@ -44,9 +44,9 @@ func TestFrameCallAPIs(t *testing.T) {
 		valid        bool
 	}
 	// Clients validate method-specific proof rules, field compatibility, and signed-envelope completeness.
-	claim := "0x" + strings.Repeat("0", 24) + "1111111111111111111111111111111111111111" + strings.Repeat("0", 64)
+	claim := "0x2020" + strings.Repeat("0", 24) + "1111111111111111111111111111111111111111" + strings.Repeat("0", 64)
 	var tests []testCase
-	for _, variant := range []string{"defaults", "empty nonce keys", "nonce keys", "unknown nonce sequence", "signature list", "null fields", "empty target", "zero limits", "claim", "p256 claim", "complete proof", "contract verifier proof", "proof without data", "proof flags", "invalid proof", "complete envelope", "signed incomplete envelope", "signed incomplete frame", "missing execution limit", "missing state limit", "missing both limits", "empty frames", "outer input", "other type with frames"} {
+	for _, variant := range []string{"defaults", "empty nonce keys", "nonce keys", "unknown nonce sequence", "signature list", "null fields", "empty target", "zero limits", "claim", "leanSPHINCS claim", "contract verifier 0x81a2", "complete proof", "contract verifier proof", "proof without data", "proof flags", "invalid proof", "complete envelope", "signed incomplete envelope", "signed incomplete frame", "missing execution limit", "missing state limit", "missing both limits", "empty frames", "outer input", "other type with frames"} {
 		frame := object{"mode": "0x1", "executionGas": "0x10000", "stateGas": "0x10000"}
 		proof := object{"mode": "0x3", "target": "0x00000000000000000000000000000000000081a1", "data": claim}
 		request := object{"type": "0x6", "from": "0x1111111111111111111111111111111111111111", "frames": []any{frame}}
@@ -67,11 +67,14 @@ func TestFrameCallAPIs(t *testing.T) {
 			valid = false
 		case "zero limits":
 			frame["executionGas"], frame["stateGas"] = "0x0", "0x0"
-		case "claim", "p256 claim", "complete proof", "contract verifier proof", "proof without data", "proof flags", "invalid proof":
+		case "claim", "leanSPHINCS claim", "contract verifier 0x81a2", "complete proof", "contract verifier proof", "proof without data", "proof flags", "invalid proof":
 			request["frames"] = []any{proof, frame}
 			switch variant {
-			case "p256 claim":
-				proof["target"] = "0x00000000000000000000000000000000000081a2"
+			case "leanSPHINCS claim":
+				proof["target"], proof["data"] = "0x00000000000000000000000000000000000081a3", "0x2828"+strings.Repeat("1", 80)+strings.Repeat("0", 80)
+			case "contract verifier 0x81a2":
+				// P-256 is not a protocol verifier, so 0x81a2 is an ordinary contract verifier.
+				proof["target"], proof["data"] = "0x00000000000000000000000000000000000081a2", claim+"abcd"
 			case "complete proof":
 				// Structurally valid proof bytes; cryptographic validity requires a client.
 				proof["data"], proof["executionGas"] = claim+"00"+strings.Repeat("11", 64), "0xc1c"
@@ -132,6 +135,7 @@ func TestFrameCallAPIs(t *testing.T) {
 		}
 	}
 	// Recorded hegota-devnet-0 reth request: a claim without its proof, filled by the node.
+	// Its claim is converted to the hegota-devnet-1 encoding by prefixing k = m = 32.
 	tests = append(tests, testCase{"recorded fill request", "eth_fillTransaction", readFrameFixture(t, "frame-fill")["request"], true})
 	for _, field := range []string{"executionGas", "stateGas"} {
 		frame := object{"mode": "0x1", "flags": "0x3", "target": nil, "executionGas": "0x10000", "stateGas": "0x10000", "value": "0x0", "data": "0x"}
