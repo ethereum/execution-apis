@@ -67,6 +67,13 @@ AccountOverride:
   description: |-
     It is possible to override any kind of address (EOA's, contracts and precompiles). A `code` override on a precompile address replaces the precompile.
     A client MUST reject a key that it does not support with error code -32602. A client MAY treat a key that differs from a key defined in this schema only in case as that defined key. It MUST then apply the key, and MUST reject two keys that differ only in case and name the same defined key with error code -32602. A client MAY support other keys that this schema does not define.
+    A precompile address is an address that the active fork assigns to a precompile. A move does not change which addresses the fork assigns.
+    A direct call MUST run the active precompile, even if the account has code. This includes a call to the destination of a move.
+    A `code` override or a move MUST NOT change which addresses start warm under EIP-2929. The fork's precompile addresses stay warm, including when a call accesses them to resolve an EIP-7702 delegation. The move alone does not warm the destination.
+    From Prague, the following rules apply when a call resolves an EIP-7702 delegation. They apply to the top-level call and to CALL, CALLCODE, DELEGATECALL and STATICCALL.
+    If the delegation targets a precompile address with an active precompile, the call MUST run empty code, even if the account has code.
+    Otherwise, the call MUST run the target's account code, or empty code if it has none. This includes a precompile address where a `code` override or a move disabled the precompile in this block. It also includes a move destination outside the fork's precompile addresses.
+    The call follows the delegation only once. If the target's code is also a delegation designator, the call runs those 23 bytes as code.
   type: object
   not:
     required:
