@@ -7374,6 +7374,67 @@ the second call, so the hashes differ, and gives the same receiptsRoot and logsB
 			},
 		},
 		{
+			Name:  "ethSimulate-precompile-code-override-warm",
+			About: "after a code override, BALANCE and EIP-7702 delegation both pay the warm access cost for the precompile address",
+			Run: func(ctx context.Context, t *T) error {
+				source := common.HexToAddress("0x02")
+				authority := common.HexToAddress("0xbbbb")
+				balance, delegation := common.Address{0xc3}, common.Address{0xc4}
+				// GAS brackets PUSH2, BALANCE, POP and the second GAS (7 gas plus the access).
+				// STATICCALL adds four PUSH0s, GAS and a cold access to the authority.
+				opts := ethSimulateOpts{BlockStateCalls: []CallBatch{{
+					StateOverrides: &StateOverride{
+						source:     OverrideAccount{Code: hex2Bytes("00")},
+						authority:  OverrideAccount{Code: hex2Bytes("ef0100" + common.Bytes2Hex(source[:]))},
+						balance:    OverrideAccount{Code: hex2Bytes("5a61000231505a90035f5260205ff3")},
+						delegation: OverrideAccount{Code: hex2Bytes("5a5f5f5f5f61bbbb5afa505a90035f5260205ff3")},
+					},
+					Calls: []TransactionArgs{
+						{From: &common.Address{0xc0}, To: &balance},
+						{From: &common.Address{0xc0}, To: &delegation},
+					},
+				}}}
+				var res []blockResult
+				block := t.chain.BlockAtTime(*t.chain.Config().PragueTime)
+				if err := t.rpc.Call(&res, "eth_simulateV1", opts, hexutil.Uint64(block.NumberU64())); err != nil {
+					return err
+				}
+				if err := checkReturnData(res[0].Calls, 0, fmt.Sprintf("%064x", 7+params.WarmStorageReadCostEIP2929)); err != nil {
+					return err
+				}
+				return checkReturnData(res[0].Calls, 1, fmt.Sprintf("%064x", 17+params.ColdAccountAccessCostEIP2929+params.WarmStorageReadCostEIP2929))
+			},
+		},
+		{
+			Name:  "ethSimulate-precompile-move-warm",
+			About: "after a move, BALANCE pays the warm access cost at the source and the cold access cost at the destination",
+			Run: func(ctx context.Context, t *T) error {
+				source, destination := common.HexToAddress("0x02"), common.HexToAddress("0x1234")
+				atSource, atDestination := common.Address{0xc3}, common.Address{0xc4}
+				// Each call measures BALANCE plus 7 gas for PUSH2, POP and the second GAS.
+				opts := ethSimulateOpts{BlockStateCalls: []CallBatch{{
+					StateOverrides: &StateOverride{
+						source:        OverrideAccount{MovePrecompileToAddress: &destination},
+						atSource:      OverrideAccount{Code: hex2Bytes("5a61000231505a90035f5260205ff3")},
+						atDestination: OverrideAccount{Code: hex2Bytes("5a61123431505a90035f5260205ff3")},
+					},
+					Calls: []TransactionArgs{
+						{From: &common.Address{0xc0}, To: &atSource},
+						{From: &common.Address{0xc0}, To: &atDestination},
+					},
+				}}}
+				var res []blockResult
+				block := t.chain.BlockAtTime(*t.chain.Config().PragueTime)
+				if err := t.rpc.Call(&res, "eth_simulateV1", opts, hexutil.Uint64(block.NumberU64())); err != nil {
+					return err
+				}
+				if err := checkReturnData(res[0].Calls, 0, fmt.Sprintf("%064x", 7+params.WarmStorageReadCostEIP2929)); err != nil {
+					return err
+				}
+				return checkReturnData(res[0].Calls, 1, fmt.Sprintf("%064x", 7+params.ColdAccountAccessCostEIP2929))
+			},
+		},
+		{
 			Name:  "ethSimulate-override-precompile-balance-only",
 			About: "a balance override on a precompile address does not turn off the precompile; a call to sha256 still returns the hash of its input",
 			Run: func(ctx context.Context, t *T) error {
