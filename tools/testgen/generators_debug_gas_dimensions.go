@@ -10,9 +10,6 @@ import (
 // gasDimensionFields are the EIP-8037 settlement fields of a transaction trace.
 var gasDimensionFields = []string{"regularGasUsed", "stateGasUsed", "gasRefund"}
 
-// rootOnlyFrameFields are CallFrame fields that MUST NOT appear on nested frames.
-var rootOnlyFrameFields = []string{"regularGasUsed", "stateGasUsed", "gasRefund"}
-
 // isAmsterdamBlock reports whether the given block of the test chain is at or
 // after the Amsterdam fork.
 func isAmsterdamBlock(t *T, number hexutil.Uint64) bool {

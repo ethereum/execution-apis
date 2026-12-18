@@ -66,30 +66,27 @@ type callTracerOpts struct {
 //   - calls MUST be absent when empty or when onlyTopCall is set
 //   - logs MUST be absent without withLog, and on failed frames and their
 //     descendants
-//   - regularGasUsed, stateGasUsed and gasRefund MUST only be present on the
-//     root frame
-//   - stateGasReservoir MUST be present on every frame from Amsterdam and
-//     omitted before
+//   - from Amsterdam, every frame reports both gas dimensions and its entry
+//     reservoir. Only the root reports gasRefund.
 func validateCallFrame(frame map[string]interface{}, opts callTracerOpts) error {
 	var me multiError
-	validateRootFrameAt("", frame, opts, &me)
+	validateRootFrameAt("frame", frame, opts, &me)
 	return me.err()
 }
 
-// validateRootFrameAt validates a root frame and its subcalls. The root frame
-// has regularGasUsed exactly from Amsterdam on, so it also tells whether every
-// frame needs stateGasReservoir.
+var stateGasPattern = regexp.MustCompile(`^(0x0|-?0x[1-9a-f][0-9a-f]{0,63})$`)
+
+// The root's regularGasUsed identifies Amsterdam even in block traces.
 func validateRootFrameAt(path string, frame map[string]interface{}, opts callTracerOpts, me *multiError) {
 	_, opts.amsterdam = frame["regularGasUsed"]
+	checkFieldPattern(me, path, frame, "stateGasUsed", uint256Pattern)
+	if err := checkGasDimensionPresence(frame, opts.amsterdam); err != nil {
+		me.add("%s: %v", path, err)
+	}
 	validateCallFrameAt(path, frame, opts, false, me)
 }
 
-func validateCallFrameAt(path string, frame map[string]interface{}, opts callTracerOpts, parentFailed bool, me *multiError) {
-	prefix := "frame"
-	if path != "" {
-		prefix = path
-	}
-
+func validateCallFrameAt(prefix string, frame map[string]interface{}, opts callTracerOpts, parentFailed bool, me *multiError) {
 	for _, key := range []string{"type", "from", "gas", "gasUsed", "input"} {
 		if _, ok := frame[key]; !ok {
 			me.add("%s: missing required field %q", prefix, key)
@@ -113,14 +110,15 @@ func validateCallFrameAt(path string, frame map[string]interface{}, opts callTra
 	checkFieldPattern(me, prefix, frame, "input", bytesPattern)
 	checkFieldPattern(me, prefix, frame, "output", bytesPattern)
 	checkFieldPattern(me, prefix, frame, "regularGasUsed", uint256Pattern)
-	checkFieldPattern(me, prefix, frame, "stateGasUsed", uint256Pattern)
 	checkFieldPattern(me, prefix, frame, "gasRefund", uint256Pattern)
 	checkFieldPattern(me, prefix, frame, "stateGasReservoir", uint256Pattern)
-	if _, ok := frame["stateGasReservoir"]; ok != opts.amsterdam {
-		if opts.amsterdam {
-			me.add("%s: \"stateGasReservoir\" MUST be present on every frame from Amsterdam", prefix)
-		} else {
-			me.add("%s: \"stateGasReservoir\" MUST be omitted before Amsterdam", prefix)
+	for _, key := range []string{"regularGasUsed", "stateGasUsed", "stateGasReservoir"} {
+		if _, ok := frame[key]; ok != opts.amsterdam {
+			if opts.amsterdam {
+				me.add("%s: %q MUST be present on every frame from Amsterdam", prefix, key)
+			} else {
+				me.add("%s: %q MUST be omitted before Amsterdam", prefix, key)
+			}
 		}
 	}
 
@@ -199,12 +197,12 @@ func validateCallFrameAt(path string, frame map[string]interface{}, opts callTra
 				me.add("%s: calls[%d] must be an object, got %T", prefix, i, c)
 				continue
 			}
-			for _, key := range rootOnlyFrameFields {
-				if _, ok := sub[key]; ok {
-					me.add("%s.calls[%d]: %q MUST only be present on the root frame", prefix, i, key)
-				}
+			childPath := fmt.Sprintf("%s.calls[%d]", prefix, i)
+			checkFieldPattern(me, childPath, sub, "stateGasUsed", stateGasPattern)
+			if _, ok := sub["gasRefund"]; ok {
+				me.add("%s: gasRefund MUST only be present on the root frame", childPath)
 			}
-			validateCallFrameAt(fmt.Sprintf("%s.calls[%d]", prefix, i), sub, opts, failed, me)
+			validateCallFrameAt(childPath, sub, opts, failed, me)
 		}
 	}
 }
@@ -456,7 +454,7 @@ var DebugTraceCall = MethodTests{
 		},
 		{
 			Name:             "calltracer-nested-state-gas-spill",
-			About:            "traces a call whose child allocates a storage slot with a gas limit below the EIP-7825 cap; the child's gasUsed includes the state gas drawn from gas_left",
+			About:            "traces two calls that set and clear a slot. The first pays state gas from gas_left. The second reports negative stateGasUsed.",
 			SpecOnly:         true,
 			ValidationScript: callFrameCompareScript,
 			Run: func(ctx context.Context, t *T) error {
@@ -479,10 +477,10 @@ var DebugTraceCall = MethodTests{
 				cfg := map[string]interface{}{
 					"tracer": "callTracer",
 					"stateOverrides": map[string]interface{}{
-						// CALL(gas, child, 0, 0, 0, 0, 0) POP STOP
-						parent: map[string]interface{}{"code": "0x5f5f5f5f5f60c25af15000", "state": map[string]interface{}{}},
-						// SSTORE(1, 1) STOP
-						child: map[string]interface{}{"code": "0x600160015500", "state": map[string]interface{}{}},
+						// Call the same child twice.
+						parent: map[string]interface{}{"code": "0x5f5f5f5f5f60c25af1505f5f5f5f5f60c25af15000", "state": map[string]interface{}{}},
+						// SSTORE(1, ISZERO(SLOAD(1))) STOP
+						child: map[string]interface{}{"code": "0x6001541560015500", "state": map[string]interface{}{}},
 					},
 				}
 				var result map[string]interface{}
@@ -493,12 +491,19 @@ var DebugTraceCall = MethodTests{
 					return err
 				}
 				calls, _ := result["calls"].([]interface{})
-				if len(calls) != 1 {
-					return fmt.Errorf("expected one nested call, got %d", len(calls))
+				if len(calls) != 2 {
+					return fmt.Errorf("expected two nested calls, got %d", len(calls))
 				}
-				sub := calls[0].(map[string]interface{})
-				if _, failed := sub["error"]; failed {
-					return fmt.Errorf("nested call failed: %v", sub["error"])
+				set, clear := calls[0].(map[string]interface{}), calls[1].(map[string]interface{})
+				if set["error"] != nil || clear["error"] != nil {
+					return fmt.Errorf("nested calls failed: set %v, clear %v", set["error"], clear["error"])
+				}
+				charge, err := hexField(set, "stateGasUsed")
+				if err != nil {
+					return err
+				}
+				if charge == 0 || clear["stateGasUsed"] != "-"+hexutil.EncodeUint64(charge) {
+					return fmt.Errorf("expected opposite state gas charges, got %v and %v", set["stateGasUsed"], clear["stateGasUsed"])
 				}
 				return nil
 			},

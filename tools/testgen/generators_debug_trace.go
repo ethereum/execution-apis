@@ -978,7 +978,7 @@ var DebugTraceTransaction = MethodTests{
 		},
 		{
 			Name:             "calltracer-gas-dimensions",
-			About:            "traces an Amsterdam calltree invocation with the callTracer; the root frame MUST carry the EIP-8037 regularGasUsed, stateGasUsed and gasRefund, nested frames MUST NOT carry them, and every frame MUST carry stateGasReservoir",
+			About:            "traces an Amsterdam calltree invocation with the callTracer; every frame reports regularGasUsed, stateGasUsed and stateGasReservoir. Only the root reports gasRefund",
 			SpecOnly:         true,
 			ValidationScript: callFrameCompareScript,
 			Run:              traceCallTracerGasDimensions,

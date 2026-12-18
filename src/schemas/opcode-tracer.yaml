@@ -332,7 +332,7 @@ OpcodeTransactionTrace:
       title: regular gas used (block contribution)
       description: >-
         EIP-8037 (Amsterdam and later). The transaction's contribution to the
-        block's execution-gas counter, with the same definition as the
+        block's execution-gas counter, with the same definition as the root-frame
         regularGasUsed field of the callTracer's CallFrame. MUST be present
         for Amsterdam and later transactions and MUST be omitted before the
         Amsterdam fork.

@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-func TestValidateCallFrameStateGasReservoir(t *testing.T) {
+func TestValidateCallFrameGasDimensions(t *testing.T) {
 	frame := func(extra map[string]interface{}) map[string]interface{} {
 		f := map[string]interface{}{
 			"type": "CALL", "from": "0x0000000000000000000000000000000000000001",
@@ -23,16 +23,22 @@ func TestValidateCallFrameStateGasReservoir(t *testing.T) {
 			"stateGasReservoir": "0x0", "calls": []interface{}{child},
 		})
 	}
-	reservoir := map[string]interface{}{"stateGasReservoir": "0x0"}
+	dimensions := map[string]interface{}{"stateGasReservoir": "0x0", "regularGasUsed": "0x10", "stateGasUsed": "-0x1"}
+	negativeRoot := amsterdamRoot(frame(dimensions))
+	negativeRoot["stateGasUsed"] = "-0x1"
+	negativeZero := frame(dimensions)
+	negativeZero["stateGasUsed"] = "-0x0"
 	for _, tc := range []struct {
 		name    string
 		root    map[string]interface{}
 		wantErr string
 	}{
-		{"amsterdam, every frame has it", amsterdamRoot(frame(reservoir)), ""},
-		{"amsterdam, child lacks it", amsterdamRoot(frame(nil)), "MUST be present on every frame from Amsterdam"},
+		{"amsterdam, negative root", negativeRoot, "must match"},
+		{"amsterdam, negative zero", amsterdamRoot(negativeZero), "must match"},
+		{"amsterdam, nested refill", amsterdamRoot(frame(dimensions)), ""},
+		{"amsterdam, child lacks gas fields", amsterdamRoot(frame(nil)), "MUST be present on every frame from Amsterdam"},
 		{"pre-amsterdam, absent", frame(map[string]interface{}{"calls": []interface{}{frame(nil)}}), ""},
-		{"pre-amsterdam, child has it", frame(map[string]interface{}{"calls": []interface{}{frame(reservoir)}}), "MUST be omitted before Amsterdam"},
+		{"pre-amsterdam, child has gas fields", frame(map[string]interface{}{"calls": []interface{}{frame(dimensions)}}), "MUST be omitted before Amsterdam"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			err := validateCallFrame(tc.root, callTracerOpts{})
