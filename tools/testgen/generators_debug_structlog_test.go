@@ -18,8 +18,12 @@ func TestStructLogCompareScript(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"trace-nested-revert-and-halt"} {
-		fixture := loadStructLogFixture(t, "debug_traceTransaction/"+name)
+	for _, name := range []string{
+		"debug_traceTransaction/trace-nested-revert-and-halt",
+		"debug_traceTransaction/trace-state-gas-oog",
+		"debug_traceCall/trace-call-halt-create-state-gas",
+	} {
+		fixture := loadStructLogFixture(t, name)
 		var recorded map[string]any
 		if err := json.Unmarshal(fixture.Receives()[0], &recorded); err != nil {
 			t.Fatal(err)
@@ -44,6 +48,7 @@ func TestStructLogCompareScript(t *testing.T) {
 			{"missing error", func(l []any) { delete(step(l, failing), "error") }, false},
 			{"gasCost", func(l []any) { step(l, failing)["gasCost"] = 10100 }, false},
 			{"extra field", func(l []any) { step(l, failing)["reason"] = "0x" }, false},
+			{"stateGasCost on the failing step", func(l []any) { step(l, failing)["stateGasCost"] = 183600 }, false},
 			{"error on a completed step", func(l []any) { step(l, 0)["error"] = "out of gas" }, false},
 		} {
 			t.Run(name+"/"+tc.name, func(t *testing.T) {

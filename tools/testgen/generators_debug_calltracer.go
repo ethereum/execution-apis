@@ -49,6 +49,7 @@ func checkFieldPattern(me *multiError, prefix string, obj map[string]interface{}
 type callTracerOpts struct {
 	onlyTopCall bool
 	withLog     bool
+	amsterdam   bool // set by validateRootFrameAt from the root frame
 }
 
 // validateCallFrame validates a CallFrame tree against the callTracer spec.
@@ -65,18 +66,27 @@ type callTracerOpts struct {
 //   - calls MUST be absent when empty or when onlyTopCall is set
 //   - logs MUST be absent without withLog, and on failed frames and their
 //     descendants
+//   - from Amsterdam, every frame reports both gas dimensions and its entry
+//     reservoir. Only the root reports gasRefund.
 func validateCallFrame(frame map[string]interface{}, opts callTracerOpts) error {
 	var me multiError
-	validateCallFrameAt("", frame, opts, false, &me)
+	validateRootFrameAt("frame", frame, opts, &me)
 	return me.err()
 }
 
-func validateCallFrameAt(path string, frame map[string]interface{}, opts callTracerOpts, parentFailed bool, me *multiError) {
-	prefix := "frame"
-	if path != "" {
-		prefix = path
-	}
+var stateGasPattern = regexp.MustCompile(`^(0x0|-?0x[1-9a-f][0-9a-f]{0,63})$`)
 
+// The root's regularGasUsed identifies Amsterdam even in block traces.
+func validateRootFrameAt(path string, frame map[string]interface{}, opts callTracerOpts, me *multiError) {
+	_, opts.amsterdam = frame["regularGasUsed"]
+	checkFieldPattern(me, path, frame, "stateGasUsed", uint256Pattern)
+	if err := checkGasDimensionPresence(frame, opts.amsterdam); err != nil {
+		me.add("%s: %v", path, err)
+	}
+	validateCallFrameAt(path, frame, opts, false, me)
+}
+
+func validateCallFrameAt(prefix string, frame map[string]interface{}, opts callTracerOpts, parentFailed bool, me *multiError) {
 	for _, key := range []string{"type", "from", "gas", "gasUsed", "input"} {
 		if _, ok := frame[key]; !ok {
 			me.add("%s: missing required field %q", prefix, key)
@@ -99,6 +109,18 @@ func validateCallFrameAt(path string, frame map[string]interface{}, opts callTra
 	checkFieldPattern(me, prefix, frame, "value", uint256Pattern)
 	checkFieldPattern(me, prefix, frame, "input", bytesPattern)
 	checkFieldPattern(me, prefix, frame, "output", bytesPattern)
+	checkFieldPattern(me, prefix, frame, "regularGasUsed", uint256Pattern)
+	checkFieldPattern(me, prefix, frame, "gasRefund", uint256Pattern)
+	checkFieldPattern(me, prefix, frame, "stateGasReservoir", uint256Pattern)
+	for _, key := range []string{"regularGasUsed", "stateGasUsed", "stateGasReservoir"} {
+		if _, ok := frame[key]; ok != opts.amsterdam {
+			if opts.amsterdam {
+				me.add("%s: %q MUST be present on every frame from Amsterdam", prefix, key)
+			} else {
+				me.add("%s: %q MUST be omitted before Amsterdam", prefix, key)
+			}
+		}
+	}
 
 	errVal, hasError := frame["error"]
 	if hasError {
@@ -175,7 +197,12 @@ func validateCallFrameAt(path string, frame map[string]interface{}, opts callTra
 				me.add("%s: calls[%d] must be an object, got %T", prefix, i, c)
 				continue
 			}
-			validateCallFrameAt(fmt.Sprintf("%s.calls[%d]", prefix, i), sub, opts, failed, me)
+			childPath := fmt.Sprintf("%s.calls[%d]", prefix, i)
+			checkFieldPattern(me, childPath, sub, "stateGasUsed", stateGasPattern)
+			if _, ok := sub["gasRefund"]; ok {
+				me.add("%s: gasRefund MUST only be present on the root frame", childPath)
+			}
+			validateCallFrameAt(childPath, sub, opts, failed, me)
 		}
 	}
 }
@@ -230,7 +257,7 @@ func validateCallTracerBlockEntries(result []interface{}, opts callTracerOpts) e
 				me.add("%s: \"result\" must be an object, got %T", prefix, resVal)
 				continue
 			}
-			validateCallFrameAt(prefix+".result", frame, opts, false, &me)
+			validateRootFrameAt(prefix+".result", frame, opts, &me)
 		}
 	}
 	return me.err()
@@ -426,6 +453,62 @@ var DebugTraceCall = MethodTests{
 			},
 		},
 		{
+			Name:             "calltracer-nested-state-gas-spill",
+			About:            "traces two calls that set and clear a slot. The first pays state gas from gas_left. The second reports negative stateGasUsed.",
+			SpecOnly:         true,
+			ValidationScript: callFrameCompareScript,
+			Run: func(ctx context.Context, t *T) error {
+				if !t.chain.Config().IsAmsterdam(t.chain.Head().Number(), t.chain.Head().Time()) {
+					return fmt.Errorf("head block is not at or after Amsterdam")
+				}
+				sender, _ := t.chain.GetSender(0)
+				const (
+					parent = "0x00000000000000000000000000000000000000c1"
+					child  = "0x00000000000000000000000000000000000000c2"
+				)
+				// The gas limit is below the EIP-7825 cap, so the state-gas
+				// reservoir is empty and the child's SSTORE draws its state gas
+				// from gas_left.
+				call := map[string]interface{}{
+					"from": sender,
+					"to":   parent,
+					"gas":  "0x100000",
+				}
+				cfg := map[string]interface{}{
+					"tracer": "callTracer",
+					"stateOverrides": map[string]interface{}{
+						// Call the same child twice.
+						parent: map[string]interface{}{"code": "0x5f5f5f5f5f60c25af1505f5f5f5f5f60c25af15000", "state": map[string]interface{}{}},
+						// SSTORE(1, ISZERO(SLOAD(1))) STOP
+						child: map[string]interface{}{"code": "0x6001541560015500", "state": map[string]interface{}{}},
+					},
+				}
+				var result map[string]interface{}
+				if err := t.rpc.CallContext(ctx, &result, "debug_traceCall", call, "latest", cfg); err != nil {
+					return err
+				}
+				if err := validateCallFrame(result, callTracerOpts{}); err != nil {
+					return err
+				}
+				calls, _ := result["calls"].([]interface{})
+				if len(calls) != 2 {
+					return fmt.Errorf("expected two nested calls, got %d", len(calls))
+				}
+				set, clear := calls[0].(map[string]interface{}), calls[1].(map[string]interface{})
+				if set["error"] != nil || clear["error"] != nil {
+					return fmt.Errorf("nested calls failed: set %v, clear %v", set["error"], clear["error"])
+				}
+				charge, err := hexField(set, "stateGasUsed")
+				if err != nil {
+					return err
+				}
+				if charge == 0 || clear["stateGasUsed"] != "-"+hexutil.EncodeUint64(charge) {
+					return fmt.Errorf("expected opposite state gas charges, got %v and %v", set["stateGasUsed"], clear["stateGasUsed"])
+				}
+				return nil
+			},
+		},
+		{
 			Name:             "calltracer-failed-frame-logs",
 			About:            "traces a call with withLog and stateOverrides at the last block before Amsterdam; a child frame logs, makes a logging call that succeeds, then halts on INVALID, so neither log is reported, and the root log after it takes index 0",
 			SpecOnly:         true,
@@ -484,6 +567,7 @@ var DebugTraceCall = MethodTests{
 				return nil
 			},
 		},
+		stateGasRefillTest(),
 		{
 			Name:  "calltracer-block-param-hash",
 			About: "traces a call with the block given by the hash of the last block before Amsterdam",
