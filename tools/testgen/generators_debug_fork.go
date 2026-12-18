@@ -158,11 +158,11 @@ var forkTraceCases = func() []forkTraceCase {
 		{
 			fork: "Byzantium", name: "revert", about: "a child call that executes REVERT with Error(string) data",
 			to: wrapper, overrides: map[string]interface{}{wrapper: codeOverride(callTarget), target: codeOverride(revert)},
-			callTracer: newOpcode, structLog: []forkSide{forkAt},
+			callTracer: newOpcode, structLog: []forkSide{forkPreMasked, forkAt},
 		},
 		{
 			fork: "Byzantium", name: "revert-root", about: "a call that executes REVERT with Error(string) data",
-			to: target, overrides: map[string]interface{}{target: codeOverride(revert)}, callTracer: newOpcode, structLog: []forkSide{forkAt},
+			to: target, overrides: map[string]interface{}{target: codeOverride(revert)}, callTracer: newOpcode, structLog: []forkSide{forkPreMasked, forkAt},
 		},
 		{
 			fork: "Byzantium", name: "staticcall", about: "a STATICCALL to a contract that returns one word",
@@ -170,7 +170,7 @@ var forkTraceCases = func() []forkTraceCase {
 				wrapper: codeOverride(program.New().StaticCall(gas, 0xc2, 0, 0, 0, 32).Op(vm.POP, vm.STOP)),
 				target:  codeOverride(return1),
 			},
-			callTracer: newOpcode, structLog: []forkSide{forkAt},
+			callTracer: newOpcode, structLog: []forkSide{forkPreMasked, forkAt},
 		},
 		{
 			fork: "Byzantium", name: "returndata", about: "RETURNDATASIZE and RETURNDATACOPY after a child call",
@@ -186,7 +186,7 @@ var forkTraceCases = func() []forkTraceCase {
 			fork: "Constantinople", atFork: "Petersburg", name: "create2", about: "a CREATE2 that deploys one byte",
 			to: wrapper, overrides: map[string]interface{}{wrapper: codeOverride(program.New().MstoreSmall(init2a, 0).
 				Push(1).Push(len(init2a)).Push(32-len(init2a)).Push(0).Op(vm.CREATE2, vm.POP, vm.STOP))},
-			callTracer: newOpcode, structLog: []forkSide{forkAt},
+			callTracer: newOpcode, structLog: []forkSide{forkPreMasked, forkAt},
 		},
 		{
 			fork: "Constantinople", atFork: "Petersburg", name: "shift-extcodehash", about: "SHL, SHR, SAR and EXTCODEHASH, each in its own child call",
@@ -196,14 +196,14 @@ var forkTraceCases = func() []forkTraceCase {
 				program.New().Push(1).Push(1).Op(vm.SAR, vm.POP, vm.STOP),
 				ops(vm.ADDRESS, vm.EXTCODEHASH, vm.POP, vm.STOP),
 			),
-			callTracer: newOpcode, structLog: []forkSide{forkAt},
+			callTracer: newOpcode, structLog: []forkSide{forkPreMasked, forkAt},
 		},
 		sstore("Istanbul"),
 		sstore("London"),
 		{
 			fork: "Istanbul", name: "chainid-selfbalance", about: "CHAINID and SELFBALANCE, each in its own child call",
 			to: wrapper, overrides: forkChildren(ops(vm.CHAINID, vm.POP, vm.STOP), ops(vm.SELFBALANCE, vm.POP, vm.STOP)),
-			callTracer: newOpcode, structLog: []forkSide{forkAt},
+			callTracer: newOpcode, structLog: []forkSide{forkPreMasked, forkAt},
 		},
 		{
 			fork: "Berlin", name: "cold-access", about: "two SLOADs of one slot and two calls to one account",
@@ -217,7 +217,7 @@ var forkTraceCases = func() []forkTraceCase {
 		{
 			fork: "London", name: "basefee", about: "a call with a gas price and a funded sender, whose child call executes BASEFEE",
 			to: wrapper, overrides: forkChildren(ops(vm.BASEFEE, vm.POP, vm.STOP)), withFee: true,
-			callTracer: newOpcode, structLog: []forkSide{forkAt},
+			callTracer: newOpcode, structLog: []forkSide{forkPreMasked, forkAt},
 		},
 		{
 			fork: "London", name: "ef-code-create", about: "a CREATE whose initcode returns code that starts with 0xef",
@@ -238,12 +238,12 @@ var forkTraceCases = func() []forkTraceCase {
 		{
 			fork: "Paris", name: "difficulty", about: "a call that returns the DIFFICULTY (PREVRANDAO) value",
 			to: target, overrides: map[string]interface{}{target: codeOverride(program.New().Op(vm.DIFFICULTY).Push(0).Op(vm.MSTORE).Return(0, 32))},
-			callTracer: both, structLog: []forkSide{forkPre},
+			callTracer: both, structLog: both,
 		},
 		{
 			fork: "Shanghai", name: "push0", about: "PUSH0 in a child call",
 			to: wrapper, overrides: forkChildren(ops(vm.PUSH0, vm.POP, vm.STOP)),
-			callTracer: newOpcode, structLog: []forkSide{forkAt},
+			callTracer: newOpcode, structLog: []forkSide{forkPreMasked, forkAt},
 		},
 		{
 			fork: "Shanghai", name: "initcode-limit", about: "a child call that executes CREATE with 49153 bytes of initcode",
@@ -267,7 +267,7 @@ var forkTraceCases = func() []forkTraceCase {
 				program.New().Push(0).Op(vm.BLOBHASH, vm.POP, vm.STOP),
 				ops(vm.BLOBBASEFEE, vm.POP, vm.STOP),
 			),
-			callTracer: newOpcode, structLog: []forkSide{forkAt},
+			callTracer: newOpcode, structLog: []forkSide{forkPreMasked, forkAt},
 		},
 		{
 			fork: "Prague", name: "delegation", about: "a child call to an account with an EIP-7702 delegation designator",
@@ -295,7 +295,7 @@ var forkTraceCases = func() []forkTraceCase {
 		{
 			fork: "Osaka", name: "clz", about: "CLZ in a child call",
 			to: wrapper, overrides: forkChildren(program.New().Push(1).Op(vm.CLZ, vm.POP, vm.STOP)),
-			callTracer: newOpcode, structLog: []forkSide{forkAt},
+			callTracer: newOpcode, structLog: []forkSide{forkPreMasked, forkAt},
 		},
 		{
 			fork: "Osaka", name: "p256verify", about: "a call to the P256VERIFY precompile address with a valid signature",
