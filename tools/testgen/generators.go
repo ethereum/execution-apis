@@ -3435,6 +3435,39 @@ var EthFeeHistory = MethodTests{
 				return nil
 			},
 		},
+		{
+			Name:     "fee-history-empty-reward-percentiles",
+			About:    "omits reward when rewardPercentiles is empty",
+			SpecOnly: true,
+			Run: func(ctx context.Context, t *T) error {
+				block := t.chain.Head()
+				params := []any{hexutil.Uint64(1), hexutil.Uint64(block.NumberU64()), []float64{}}
+				var result map[string]any
+				if err := t.rpc.CallContext(ctx, &result, "eth_feeHistory", params...); err != nil {
+					return err
+				}
+				t.SetValidationScript(`
+					let r = messages[1].response.result;
+					if (r.reward !== undefined)
+						throw new Error("reward must be omitted for empty rewardPercentiles");
+				`)
+				return nil
+			},
+		},
+		{
+			Name:     "fee-history-invalid-non-increasing-reward-percentiles",
+			About:    "rejects non-increasing rewardPercentiles",
+			SpecOnly: true,
+			Run: func(ctx context.Context, t *T) error {
+				block := t.chain.Head()
+				params := []any{hexutil.Uint64(1), hexutil.Uint64(block.NumberU64()), []float64{50, 50}}
+				var result any
+				if err := t.rpc.CallContext(ctx, &result, "eth_feeHistory", params...); err == nil {
+					return fmt.Errorf("expected an error for non-increasing rewardPercentiles")
+				}
+				return nil
+			},
+		},
 	},
 }
 
