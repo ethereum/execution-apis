@@ -26,7 +26,9 @@ ForkchoiceUpdatedResponseV1:
       $ref: '#/components/schemas/RestrictedPayloadStatusV1'
     payloadId:
       title: Payload id
-      $ref: '#/components/schemas/bytes8'
+      oneOf:
+        - $ref: '#/components/schemas/bytes8'
+        - type: 'null'
 ForkchoiceUpdatedResponseV2:
   title: Forkchoice updated response object V2
   type: object
@@ -38,7 +40,9 @@ ForkchoiceUpdatedResponseV2:
       $ref: '#/components/schemas/RestrictedPayloadStatusV2'
     payloadId:
       title: Payload id
-      $ref: '#/components/schemas/bytes8'
+      oneOf:
+        - $ref: '#/components/schemas/bytes8'
+        - type: 'null'
 PayloadAttributesV1:
   title: Payload attributes object V1
   type: object
