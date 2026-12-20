@@ -24,8 +24,9 @@
       number, tag or block hash, and defaults to latest; an unknown selected block
       returns an error (-32001, Resource not found), and a known block whose required state is
       pruned returns an error (4444 recommended). A block hash, as a string or an object, selects
-      that block even when it is not canonical, as in eth_call; with requireCanonical true a
-      noncanonical hash returns an error (-32001). pending selects the client's pending block, the
+      that block even when it is not canonical, as in eth_call. With requireCanonical true,
+      a known noncanonical block returns an error with code -32000 or -32001.
+      An unknown block still requires -32001. pending selects the client's pending block, the
       next block number built on latest with its pending transactions, and is accepted only when
       the client has such a pending environment; a client without one rejects it (-32602
       recommended) rather than substitute another block.
@@ -72,6 +73,8 @@
     message: Method not found
   - code: -32602
     message: Invalid params
+  - code: -32000
+    message: Block is not canonical
   - code: -32001
     message: Resource not found
   - code: 4444

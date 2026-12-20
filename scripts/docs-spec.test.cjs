@@ -81,6 +81,11 @@ test('actual generated trace pages retain array, variant fields and localization
   const get = pages.find(page => page.methodName === 'trace_get').markdown;
   assert.doesNotMatch(get, /TraceRewardAction/);
   const call = pages.find(page => page.methodName === 'trace_call').markdown;
+  for (const method of ['trace_call', 'trace_callMany']) {
+    const simulation = pages.find(page => page.methodName === method).markdown;
+    assert.match(simulation, /known noncanonical block returns an error with code -32000 or -32001/);
+    assert.match(simulation, /unknown block still requires -32001/);
+  }
   assert.match(call, /Recursive reference to the "Recursive VM execution trace" schema/);
   // The block parameter may name a blockHash (EIP-1898); envelope frames carry no localization.
   assert.doesNotMatch(call.split('## Result')[1], /\*\*blockHash\*\*/);

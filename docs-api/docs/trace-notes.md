@@ -27,9 +27,9 @@ Intentional departures from Parity are called out below.
 
 ## Error responses
 
-Error codes named in this specification are recommended, except -32001 for an unknown block, which
-is required; conformance requires the error response itself. Where the specification requires an
-error, a client returns one complete JSON-RPC error response, never a result, `null`, `[]`, a
+Error codes named in this specification are recommended except for unknown blocks and the
+`requireCanonical` rule below. Where the specification requires an error, a client returns
+one complete JSON-RPC error response, never a result, `null`, `[]`, a
 clamped or partial result, or a malformed or aborted response. What is required is the behavior:
 whether a request executes or is rejected, whether an answer is an error, `null` or `[]`, and which
 requests are rejected at all. A rejection is for the request's own violation and reports it: a
@@ -37,9 +37,9 @@ transaction signed for another chain is rejected for its chain identity, not for
 of the different sender that its signature then recovers. Where several rules are violated, the
 precedence stated below decides which violation a rejection reports. The recommended codes reuse
 the standard JSON-RPC and `eth_simulateV1` codes, the `eth_sendRawTransaction` error groups and the
-pruned-history code, so callers can branch without parsing messages, but a different code is not a
-conformance failure. An unknown block, by number, tag or hash, in any method is -32001 (Resource not
-found). Only the JSON-RPC 2.0 base protocol is exempt: a request that is not valid JSON returns
+pruned-history code, so callers can branch without parsing messages. An unknown block, by number,
+tag or hash, in any method is -32001 (Resource not found).
+The JSON-RPC 2.0 base protocol still applies. A request that is not valid JSON returns
 -32700 (Parse error), a method a client does not serve returns -32601 (Method not found), and an
 internal error (-32603) reports a server failure, not a rejection, so it never serves as the
 required error. Malformed parameters recommend the standard -32602 (Invalid params) without
@@ -86,7 +86,10 @@ Explicit pagination through `count` and `after` retains its defined meaning.
   [#636](https://github.com/ethereum/execution-apis/pull/636) to trace methods and execution state.
 - `trace_call` and `trace_callMany` default to latest post-state and accept a block number, tag or
   hash. A block hash, as a string or an object, selects that block even when it is not canonical,
-  as in `eth_call`; with `requireCanonical: true` a noncanonical hash returns an error (-32001).
+  as in `eth_call`. With `requireCanonical: true`, a known noncanonical block returns an error
+  with code -32000 or -32001. [EIP-1898](https://eips.ethereum.org/EIPS/eip-1898) recommends
+  -32000 so callers can distinguish this case from an unknown block. An unknown block still
+  requires -32001, regardless of the flag.
   `trace_replayBlockTransactions` and `trace_block` require a block number or tag; there is no
   implicit default block.
 - `trace_rawTransaction` uses latest state and takes two parameters. A client may also accept an
