@@ -3,7 +3,8 @@ CallFrame:
   description: >-
     A single call frame produced by the callTracer. The root frame represents
     the transaction's top-level call or create; nested frames appear in the
-    calls array in execution order.
+    calls array in execution order. Tracing EIP-8141 frame transactions is
+    outside the scope of this schema.
 
     Field presence rules: absent fields MUST be omitted entirely, never
     serialized as null or as an empty placeholder. The input field MUST always
@@ -20,8 +21,9 @@ CallFrame:
     gas. The exception is a frame that fails the call depth limit, the
     balance check or, for CREATE and CREATE2, the nonce check before
     execution starts: it consumes none of its gas, so its gasUsed MUST be
-    0x0. SELFDESTRUCT frames MUST report gas and gasUsed as
-    0x0; the opcode's cost is part of the parent frame.
+    0x0. SELFDESTRUCT frames MUST report gas and gasUsed as 0x0, and from
+    the Amsterdam fork regularGasUsed, stateGasUsed and stateGasReservoir as
+    0x0. The parent frame accounts for the opcode's cost.
 
     Frame presence: a frame is reported for each call or create that the
     parent opcode makes, including one that then fails the call depth limit
@@ -31,6 +33,31 @@ CallFrame:
     these checks itself, so no frame is reported. An opcode that halts
     before it makes the call, for example a CALL that transfers value in a
     static context, reports no frame.
+
+    Two-dimensional gas (EIP-8037, Amsterdam and later): execution gas and
+    state gas are metered separately. State gas is drawn from a state-gas
+    reservoir first and from the frame's remaining gas (gas_left) once the
+    reservoir is exhausted. The root frame's gas is the transaction gas limit
+    and so includes the reservoir. On nested frames, gas and gasUsed keep
+    their meaning as amounts of gas_left and are not split by dimension.
+    Every frame reports regularGasUsed, stateGasUsed and its entry reservoir
+    (stateGasReservoir). Only the root reports gasRefund. Before
+    Amsterdam, all four fields MUST be omitted. For debug_traceCall they are
+    computed as if the call were included as a transaction, except that
+    debug_traceCall does not apply the EIP-7825 transaction gas limit cap, as
+    eth_call does not: all gas after the intrinsic gas is gas_left, and the
+    initial stateGasReservoir of the root frame is zero.
+
+    Root frame invariants (Amsterdam and later): with before_refund the gas
+    used by the transaction before refunds, and floor the calldata floor
+    (calldata_floor_gas_cost of EIP-8037, per EIP-7623 as amended by EIP-7976,
+    EIP-7981 and EIP-2780), gasUsed == max(before_refund - gasRefund, floor) and
+    regularGasUsed == max(before_refund - stateGasUsed, floor). Hence
+    regularGasUsed + stateGasUsed == gasUsed + gasRefund whenever floor does
+    not exceed before_refund - max(gasRefund, stateGasUsed). Because the floor
+    is applied to each quantity separately, it can bind for regularGasUsed
+    but not for gasUsed, in which case regularGasUsed + stateGasUsed exceeds
+    gasUsed + gasRefund.
 
     The calls array references this schema through its $id. In
     refs-openrpc.json that reference is #/components/schemas/CallFrame and the
@@ -86,9 +113,85 @@ CallFrame:
       $ref: '#/components/schemas/uint256'
     gas:
       title: gas provided
+      description: >-
+        The gas available to this frame. On the root frame this is the
+        transaction gas limit. On nested frames it is the gas forwarded to the
+        frame; from the Amsterdam fork (EIP-8037) this excludes the state-gas
+        reservoir, which is reported separately as stateGasReservoir.
       $ref: '#/components/schemas/uint'
     gasUsed:
       title: gas used
+      description: >-
+        The gas consumed by this frame. On the root frame this equals the
+        transaction receipt gasUsed. On nested frames it is gas minus the
+        gas_left the frame returns to the calling frame on exit, after the
+        frame's state-gas rollback if it reverted; a frame that halts
+        exceptionally returns no gas_left (its reservoir still returns to the
+        calling frame), so its gasUsed equals gas. From the Amsterdam fork
+        (EIP-8037) a nested frame's gasUsed therefore includes the state gas
+        the frame drew from gas_left after the reservoir was exhausted and did
+        not credit back, and excludes state gas funded from the reservoir. It
+        is not a per-dimension quantity.
+      $ref: '#/components/schemas/uint'
+    regularGasUsed:
+      title: execution gas used
+      description: >-
+        MUST be present on every frame from Amsterdam (EIP-8037) and MUST
+        be omitted before Amsterdam.
+
+        On the root frame, the transaction's contribution to
+        block_execution_gas_used is max(before_refund - stateGasUsed, floor).
+        The refund does not reduce this value (EIP-7778).
+
+        On a nested frame, this is the execution gas used by the frame and
+        its descendants. It excludes state gas paid from either budget.
+        regularGasUsed equals gasUsed - max(stateGasUsed - stateGasReservoir, 0).
+      $ref: '#/components/schemas/uint'
+    stateGasUsed:
+      title: net state gas used
+      description: >-
+        MUST be present on every frame from Amsterdam (EIP-8037) and MUST
+        be omitted before Amsterdam.
+
+        On the root frame, this is the transaction's contribution to
+        block_state_gas_used. It includes the pre-execution charges of
+        EIP-2780 and MUST be non-negative. The receipt gasUsed already
+        includes this amount.
+
+        On a nested frame, this is the net state gas charged to the frame
+        and its descendants after that frame's rollback. A frame that reverts
+        or halts exceptionally MUST report 0x0. If refills exceed charges,
+        the value MUST have a minus sign before the hex quantity, for
+        example -0x17e80. Only the amount paid from gas_left counts toward
+        the nested frame's gasUsed.
+      type: string
+      pattern: '^(0x0|-?0x[1-9a-f][0-9a-f]*)$'
+    gasRefund:
+      title: gas refund
+      description: >-
+        EIP-8037 (Amsterdam and later), root frame only. The refund applied to
+        the transaction before the calldata floor: min(before_refund / 5,
+        refund counter at the end of the transaction), using integer division
+        (tx_gas_refund of EIP-8037). It is reported unchanged when the calldata
+        floor absorbs part or all of it, in which case gasUsed exceeds
+        before_refund - gasRefund. MUST be present on the root frame of
+        Amsterdam and later transactions, and MUST be omitted on nested frames
+        and before the Amsterdam fork.
+      $ref: '#/components/schemas/uint'
+    stateGasReservoir:
+      title: state-gas reservoir at entry
+      description: >-
+        EIP-8037 (Amsterdam and later). The state-gas reservoir available to
+        this frame when it is entered. On the root frame this is the reservoir
+        after the pre-execution phase. A calling frame passes its entire
+        reservoir to a child frame (the 63/64 rule applies to gas_left only),
+        so on nested frames this is the calling frame's reservoir at the call,
+        after any state gas the call itself was charged. The reservoir starts
+        non-zero only when the transaction gas limit exceeds the EIP-7825
+        transaction gas limit cap (never for debug_traceCall, which does not
+        apply the cap), but refills can add to it. MUST be present
+        on every frame of Amsterdam and later transactions, including when it
+        is zero, and MUST be omitted before the Amsterdam fork.
       $ref: '#/components/schemas/uint'
     input:
       title: call data
