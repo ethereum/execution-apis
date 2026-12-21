@@ -3,7 +3,8 @@ CallFrame:
   description: >-
     A single call frame produced by the callTracer. The root frame represents
     the transaction's top-level call or create; nested frames appear in the
-    calls array in execution order.
+    calls array in execution order. Tracing EIP-8141 frame transactions is
+    outside the scope of this schema.
 
     Field presence rules: absent fields MUST be omitted entirely, never
     serialized as null or as an empty placeholder. The input field MUST always

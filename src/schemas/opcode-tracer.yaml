@@ -314,7 +314,8 @@ OpcodeTransactionTrace:
     This is the result type of debug_traceTransaction and each element's result
     field in the debug_traceBlockByNumber response when no named tracer is used.
     The object MUST NOT contain fields that this specification does not
-    define.
+    define. Tracing EIP-8141 frame transactions is outside the scope of this
+    schema.
   type: object
   additionalProperties: false
   required:
