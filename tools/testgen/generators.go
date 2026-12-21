@@ -9,6 +9,7 @@ import (
 	"math/big"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/ethereum/go-ethereum"
 	"github.com/ethereum/go-ethereum/common"
@@ -137,6 +138,7 @@ var AllMethods = []MethodTests{
 	TxpoolStatus,
 	TxpoolContent,
 	TxpoolContentFrom,
+	TxpoolTransactionStatus,
 
 	EthGasPrice,
 	EthMaxPriorityFeePerGas,
@@ -9448,3 +9450,120 @@ var TxpoolContentFrom = MethodTests{
 		},
 	},
 }
+
+// TxpoolTransactionStatus stores a list of all tests against the method. Its
+// transactions stay in the pool, so it runs after the other methods' tests.
+var TxpoolTransactionStatus = MethodTests{
+	"txpool_transactionStatus",
+	[]Test{
+		{
+			Name:  "get-status-unknown",
+			About: "requests the status of a transaction the pool does not hold",
+			Run: func(ctx context.Context, t *T) error {
+				var result json.RawMessage
+				if err := t.rpc.CallContext(ctx, &result, "txpool_transactionStatus", common.Hash{0xaa}); err != nil {
+					return err
+				}
+				if string(result) != "null" {
+					return fmt.Errorf("unexpected result for an unknown transaction (got: %s, want: null)", result)
+				}
+				return nil
+			},
+		},
+		{
+			Name:             "get-status-pending",
+			About:            "requests the status of a pending transaction whose fee cap reaches the base fee",
+			SpecOnly:         true,
+			ValidationScript: txpoolStatusScript,
+			Run: func(ctx context.Context, t *T) error {
+				feeCap := new(big.Int).Add(t.chain.Head().BaseFee(), big.NewInt(500))
+				return txpoolSendAndCheckStatus(ctx, t, 5, feeCap)
+			},
+		},
+		{
+			Name:             "get-status-lowfee",
+			About:            "requests the status of a pending transaction whose fee cap is far below the base fee",
+			SpecOnly:         true,
+			ValidationScript: txpoolStatusScript,
+			Run: func(ctx context.Context, t *T) error {
+				feeCap := new(big.Int).Div(t.chain.Head().BaseFee(), big.NewInt(10))
+				return txpoolSendAndCheckStatus(ctx, t, 6, feeCap)
+			},
+		},
+	},
+}
+
+// txpoolSendAndCheckStatus sends a transaction with the given fee cap from a
+// sender no other test uses, and asks for its status until the pool reports it
+// as pending: right after submission a node may still report it as queued.
+func txpoolSendAndCheckStatus(ctx context.Context, t *T, senderIdx int, feeCap *big.Int) error {
+	sender, nonce := t.chain.GetSender(senderIdx)
+	txdata := &types.DynamicFeeTx{
+		Nonce:     nonce,
+		To:        &common.Address{0xaa},
+		Gas:       21000,
+		GasTipCap: big.NewInt(1),
+		GasFeeCap: feeCap,
+		Value:     big.NewInt(1),
+	}
+	tx := t.chain.MustSignTx(sender, txdata)
+	if err := t.eth.SendTransaction(ctx, tx); err != nil {
+		return err
+	}
+	t.chain.IncNonce(sender, 1)
+
+	// Whether the node holds the transaction, for the validation script: a
+	// node may answer the submission before its pool takes the transaction.
+	if _, _, err := t.eth.TransactionByHash(ctx, tx.Hash()); err != nil {
+		return err
+	}
+	for i := 0; i < 20; i++ {
+		var result *struct {
+			Status string `json:"status"`
+		}
+		if err := t.rpc.CallContext(ctx, &result, "txpool_transactionStatus", tx.Hash()); err != nil {
+			return err
+		}
+		if result == nil {
+			return fmt.Errorf("no status for the transaction just sent")
+		}
+		if result.Status == "pending" {
+			return nil
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	return fmt.Errorf("transaction not pending after 2s")
+}
+
+// txpoolStatusScript checks the status of a transaction the test sent: the
+// submission returns its hash, the pool holds it whenever
+// eth_getTransactionByHash finds it pending, and the fields agree with the
+// status.
+const txpoolStatusScript = `
+let hash, inPool;
+for (let i = 0; i + 1 < messages.length; i += 2) {
+	const req = messages[i].send, resp = messages[i + 1].response;
+	if (req.method === "eth_sendRawTransaction") {
+		hash = resp.result;
+	} else if (req.method === "eth_getTransactionByHash") {
+		inPool = resp.result !== null && resp.result.blockHash === null;
+	} else if (req.method === "txpool_transactionStatus") {
+		if (req.params[0] !== hash) {
+			throw new Error("the submission returned " + hash + ", not the hash of the transaction sent");
+		}
+		const status = resp.result;
+		if (status === null) {
+			if (inPool) {
+				throw new Error("no status for a transaction the pool holds");
+			}
+			continue;
+		}
+		if (status.status === "queued" && (status.withheld !== undefined || status.minFeeCaps !== undefined)) {
+			throw new Error("withheld or minFeeCaps on a queued transaction");
+		}
+		if ((status.withheld === "lowfee") !== (status.minFeeCaps !== undefined)) {
+			throw new Error("minFeeCaps must come exactly with lowfee");
+		}
+	}
+}
+`

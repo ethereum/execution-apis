@@ -97,3 +97,74 @@ TxpoolContentFromResult:
       description: Transactions with nonce gaps awaiting preceding transactions before they can be executed
       $ref: '#/components/schemas/TxpoolContentByAddress'
 
+
+TxpoolTransactionStatus:
+  type: object
+  title: Transaction status in the pool
+  description: The status of a transaction the pool holds, and why the node delays announcing it to its peers, if it does.
+  required:
+    - status
+  properties:
+    status:
+      title: status
+      description: pending if no earlier nonce of its sender is missing, even while its fees keep it out of the next block; queued if it waits for an earlier nonce
+      type: string
+      enum:
+        - pending
+        - queued
+    withheld:
+      title: reason withheld
+      description: Present only for a pending transaction whose announcement the node delays, with the first reason that applies. lowfee if its own fee caps are below the node's announcement threshold, blocked if the node delays an earlier transaction of the same sender, review if it waits for the node's next announcement check. Omitted if none of these applies, which does not mean that the node has announced the transaction
+      type: string
+      enum:
+        - lowfee
+        - blocked
+        - review
+    minFeeCaps:
+      title: minimum fee caps
+      description: Present, and not empty, exactly when withheld is lowfee. The lowest fee caps that meet the node's announcement threshold at the current head; each entry is an alternative, met when the transaction's own caps reach every cap of the entry
+      type: array
+      minItems: 1
+      items:
+        $ref: '#/components/schemas/TxpoolFeeCaps'
+  allOf:
+    - if:
+        properties:
+          status:
+            const: queued
+      then:
+        not:
+          anyOf:
+            - required:
+                - withheld
+            - required:
+                - minFeeCaps
+    - if:
+        required:
+          - withheld
+        properties:
+          withheld:
+            const: lowfee
+      then:
+        required:
+          - minFeeCaps
+      else:
+        not:
+          required:
+            - minFeeCaps
+
+TxpoolFeeCaps:
+  type: object
+  title: Fee caps
+  description: One set of fee caps that meets the node's announcement threshold at the current head.
+  required:
+    - maxFeePerGas
+  properties:
+    maxFeePerGas:
+      title: max fee per gas
+      description: The lowest maxFeePerGas of this entry, in wei; for a transaction without maxFeePerGas, the lowest gasPrice
+      $ref: '#/components/schemas/uint'
+    maxFeePerBlobGas:
+      title: max fee per blob gas
+      description: The lowest maxFeePerBlobGas of this entry, in wei, for a blob transaction
+      $ref: '#/components/schemas/uint'

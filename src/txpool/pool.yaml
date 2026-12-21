@@ -102,3 +102,57 @@
               value: '0x19a99f0cf456000'
           queued: {}
 
+
+- name: txpool_transactionStatus
+  summary: Returns the status of a transaction in the pool, and why the node delays announcing it to its peers, if it does.
+  description: |
+    Returns null if the transaction pool does not hold the transaction.
+    Otherwise returns its status: pending if no earlier nonce of its sender is
+    missing, even while its fees keep it out of the next block, and queued if it
+    waits for an earlier nonce. A node reports by this rule even where its
+    txpool_content groups transactions otherwise. Right after submission, a
+    node may report a transaction as queued until it has placed it.
+
+    A node may delay announcing a pending transaction to its peers, for example
+    until its fee caps are within reach of the base fee. For a pending
+    transaction whose announcement the node delays, `withheld` gives the first
+    reason that applies: `lowfee` if its own fee caps are below the node's
+    announcement threshold, `blocked` if the node delays an earlier transaction
+    of the same sender, or `review` if it waits for the node's next
+    announcement check. If none of these applies, `withheld` is omitted, which
+    does not mean that the node has announced the transaction. The reasons
+    concern the node's own announcement or broadcast of the transaction, not
+    the hashes it lists to a peer that connects or its answers to requests. A
+    node that announces every pending transaction never returns `withheld`.
+
+    With `lowfee`, `minFeeCaps` lists the lowest fee caps, in wei, that meet the
+    node's threshold at the current head. Each entry is an alternative: the threshold
+    is met when the transaction's own caps reach every cap of one entry. For a
+    transaction without maxFeePerGas, its gasPrice is compared with
+    maxFeePerGas. A blob transaction's entries also give maxFeePerBlobGas. The
+    thresholds are the node's own: they promise neither inclusion, nor the
+    acceptance of a replacement, nor what peers receive.
+  params:
+    - name: Transaction hash
+      required: true
+      schema:
+        $ref: '#/components/schemas/hash32'
+  result:
+    name: Transaction status
+    schema:
+      title: Transaction status, or null if the pool does not hold the transaction
+      oneOf:
+        - $ref: '#/components/schemas/notFound'
+        - $ref: '#/components/schemas/TxpoolTransactionStatus'
+  examples:
+    - name: txpool_transactionStatus example
+      params:
+        - name: Transaction hash
+          value: '0xe4c617a6a7c2e352a1796e172390100b749a05d0d8a56691e35525e4d9adfba0'
+      result:
+        name: Transaction status
+        value:
+          status: pending
+          withheld: lowfee
+          minFeeCaps:
+            - maxFeePerGas: '0x2540be400'
