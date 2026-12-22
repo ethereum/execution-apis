@@ -224,6 +224,7 @@
   summary: Returns the number of transactions in a block from a block matching the given block hash.
   params:
     - name: Block hash
+      required: true
       schema:
         $ref: '#/components/schemas/hash32'
   result:
@@ -248,6 +249,7 @@
   summary: Returns the number of transactions in a block matching the given block number.
   params:
     - name: Block
+      required: true
       schema:
         $ref: '#/components/schemas/BlockNumberOrTag'
   result:
