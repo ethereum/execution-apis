@@ -6517,7 +6517,10 @@ the second call, so the hashes differ, and gives the same receiptsRoot and logsB
 				params := ethSimulateOpts{
 					BlockStateCalls: []CallBatch{{
 						StateOverrides: &StateOverride{
-							common.Address{0xc0}: OverrideAccount{Nonce: getUint64Ptr(10)},
+							common.Address{0xc1}: OverrideAccount{Nonce: getUint64Ptr(10)},
+						},
+						BlockOverrides: &BlockOverrides{
+							BaseFeePerGas: (*hexutil.Big)(big.NewInt(0)),
 						},
 						Calls: []TransactionArgs{{
 							Nonce: getUint64Ptr(0),
@@ -6525,9 +6528,14 @@ the second call, so the hashes differ, and gives the same receiptsRoot and logsB
 							To:    &common.Address{0xc1},
 						}},
 					}},
+					Validation: true,
 				}
 				res := make([]blockResult, 0)
-				t.rpc.Call(&res, "eth_simulateV1", params, "latest")
+				err := t.rpc.Call(&res, "eth_simulateV1", params, "latest")
+				var rpcErr rpc.Error
+				if !errors.As(err, &rpcErr) || rpcErr.ErrorCode() != -38010 {
+					return fmt.Errorf("expected error -38010, got %v", err)
+				}
 				return nil
 			},
 		},
@@ -6852,7 +6860,7 @@ the second call, so the hashes differ, and gives the same receiptsRoot and logsB
 					BlockStateCalls: []CallBatch{
 						{
 							BlockOverrides: &BlockOverrides{
-								BaseFeePerGas: (*hexutil.Big)(big.NewInt(1)),
+								BaseFeePerGas: (*hexutil.Big)(big.NewInt(0)),
 							},
 							StateOverrides: &StateOverride{
 								common.Address{0xc0}: OverrideAccount{Balance: newRPCBalance(20000)},
@@ -6880,7 +6888,11 @@ the second call, so the hashes differ, and gives the same receiptsRoot and logsB
 					Validation: true,
 				}
 				res := make([]blockResult, 0)
-				t.rpc.Call(&res, "eth_simulateV1", params, "latest")
+				err := t.rpc.Call(&res, "eth_simulateV1", params, "latest")
+				var rpcErr rpc.Error
+				if !errors.As(err, &rpcErr) || rpcErr.ErrorCode() != -38010 {
+					return fmt.Errorf("expected error -38010, got %v", err)
+				}
 				return nil
 			},
 		},
