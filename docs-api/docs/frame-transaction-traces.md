@@ -23,16 +23,20 @@ which also includes state gas.
 - The gas limit of a frame is `frame.limits.execution`.
 - The gas used by a frame is its `gas_used.execution` in EIP-8141, as reported
   in `frameReceipts[i].executionGasUsed`. It does not change after the frame
-  completes. State gas is not part of a frame's trace
-  gas; it stays in `frameReceipts[i].stateGasUsed`. A frame's state gas is
-  final only when the transaction ends, because EIP-8141 lets a later frame
-  reduce an earlier frame's `gas_used.state`, and the `GAS` opcode never
-  observes state gas.
+  completes. The gas used by a `PROOF` frame is always its gas limit, because
+  EIP-8141 charges a proof frame its full `limits.execution`. State gas is
+  not part of a frame's trace gas; it stays in
+  `frameReceipts[i].stateGasUsed`. A frame's state gas is final only when the
+  transaction ends, because EIP-8141 lets a later frame reduce an earlier
+  frame's `gas_used.state`, and the `GAS` opcode never observes state gas.
 - Below the root, every gas quantity a tracer reports, including each call's
   `gas` and `gasUsed`, each `vmTrace` operation's `cost` and `ex.used`, and
   each `structLogs` step's `gas` and `gasCost`, MUST count execution gas only. State gas,
   including the state part of a code deposit or of an account creation, is
-  drawn from the frame's state gas and appears in no call.
+  drawn from the frame's state gas and appears in no call. State gas cannot
+  spill into `gas_left`, because EIP-8141 does not apply the EIP-8037
+  reservoir model within frame transactions, so a nested `gasUsed` never
+  includes state gas.
 - The transaction gas limit is the maximum gas EIP-8141 lets the transaction
   use: the intrinsic cost plus every frame's `limits.execution` and
   `limits.state`, or the calldata floor plus
@@ -40,10 +44,10 @@ which also includes state gas.
   alone, which would be lower than the receipt `gasUsed` of a transaction that
   spends its full budget.
 - The caller of a frame is `tx.sender` for a `SENDER` frame, and `ENTRY_POINT`
-  for a `DEFAULT` or `VERIFY` frame, or for a `POST_TX` frame where EIP-7906 is
-  active.
-- A frame is static when its mode runs it as a `STATICCALL`: a `VERIFY` frame,
-  or a `POST_TX` frame where EIP-7906 is active.
+  for a `DEFAULT`, `VERIFY`, or `PROOF` frame, or for a `POST_TX` frame where
+  EIP-7906 is active.
+- A frame is static when its mode runs it as a `STATICCALL`: a `VERIFY` or
+  `PROOF` frame, or a `POST_TX` frame where EIP-7906 is active.
 
 ## `callTracer`
 
@@ -77,6 +81,8 @@ order. `calls[i]` is frame `i`:
 | `gas` | the gas limit of the frame |
 | `gasUsed` | the gas used by the frame |
 
+The `input` of a `PROOF` frame is its `frame.data`, the claim and the proof.
+
 Calls made by the frame are nested under `calls[i]` as for any call frame.
 
 Status and errors:
@@ -86,17 +92,19 @@ Status and errors:
 - A skipped frame (`frameReceipts[i].status` is `2`) has `error` set to
   `frame skipped`, `gasUsed` `0x0`, and no `calls`.
 - A transaction that is invalid, for example because no frame approved a
-  payer or a `VERIFY` frame failed, has no receipt. A method that traces this
-  transaction alone, such as `trace_rawTransaction`, returns an error, not a
-  trace. A method that traces a block returns that error in the entry of this
-  transaction.
+  payer or a `VERIFY` or `PROOF` frame failed, has no receipt. A method that
+  traces this transaction alone, such as `trace_rawTransaction`, returns an
+  error, not a trace. A method that traces a block returns that error in the
+  entry of this transaction.
 - A frame that fails before it enters the EVM is still rendered from the
   transaction fields, with the error that ended it.
 - A frame that succeeds without entering the EVM is rendered from the
   transaction fields with no `output` and no `calls`. A frame whose resolved
   target has the empty code hash runs default code in every mode, so it does
   not enter the EVM. This includes a `SENDER` or `DEFAULT` frame that calls an
-  address with no code.
+  address with no code. A `PROOF` frame that targets a protocol verifier is
+  evaluated natively and does not enter the EVM. A `PROOF` frame that targets
+  a contract verifier enters the EVM like any other frame.
 - A frame that halts exceptionally after it enters the EVM, for example out of
   gas, has `gasUsed` equal to its gas limit, because EIP-8141 consumes its
   entire execution gas pool.
@@ -110,7 +118,9 @@ Logs, when `withLog` is set:
   and has no logs, so its trace shows no logs and no `error`.
 
 With `onlyTopCall`, the result is the root and its frame entries, without the
-calls nested under them.
+calls nested under them. This is an exception, for frame transactions only, to
+the `CallTracerConfig` rule that reports the root only: each frame is a
+top-level call, and the synthetic root alone has no call data.
 
 ## `trace_*`
 
@@ -169,7 +179,8 @@ With no named tracer, `structLogs` holds the steps of every frame that entered
 the EVM, in frame order. Each frame starts at `depth` `1`, as a top-level call
 does. A frame that did not enter the EVM, whether skipped, failed, or run as
 default code, adds no steps. `gas` is the receipt `gasUsed`, and `failed` is `true` if and only if the
-receipt `status` is `0`. `returnValue` is not specified for frame transactions.
+receipt `status` is `0`. `returnValue` is `0x`, because no single frame's
+return data is the transaction's.
 Consumers that need frame boundaries read them from `callTracer`.
 
 ## `prestateTracer`
@@ -178,7 +189,9 @@ A frame transaction has no `to` and creates no contract from the sender nonce.
 Besides `tx.sender` and the block beneficiary, the state it touches MUST
 include:
 
-- the resolved target of every frame, whether or not the frame ran;
+- the resolved target of every frame, whether or not the frame ran, except a
+  protocol verifier that a `PROOF` frame targets, since native verification
+  reads no state;
 - the payer, which is charged at approval even when the approving frame runs
   default code and never enters the EVM;
 - where EIP-8250 is active and the transaction uses keyed nonces, every
@@ -201,8 +214,9 @@ its `gas` MUST be the transaction gas limit. It therefore equals the root
 
 ## Example
 
-A sponsored transaction with a `VERIFY` frame for the sender, a `VERIFY` frame
-for the payer, and a `SENDER` frame that reverts:
+A sponsored transaction with a `PROOF` frame for `SECP256K1_VERIFIER`, a
+`VERIFY` frame for the sender, a `VERIFY` frame for the payer, and a `SENDER`
+frame that reverts:
 
 ```json
 {
@@ -210,11 +224,19 @@ for the payer, and a `SENDER` frame that reverts:
   "from": "0x1111111111111111111111111111111111111111",
   "to": "0x00000000000000000000000000000000000000aa",
   "value": "0x0",
-  "gas": "0x8b9a1",
-  "gasUsed": "0x12ff1",
+  "gas": "0x8a180",
+  "gasUsed": "0x117d0",
   "input": "0x",
   "error": "frame failed",
   "calls": [
+    {
+      "type": "STATICCALL",
+      "from": "0x00000000000000000000000000000000000000aa",
+      "to": "0x00000000000000000000000000000000000081a1",
+      "gas": "0xc1c",
+      "gasUsed": "0xc1c",
+      "input": "0x2020000000000000000000000000111111111111111111111111111111111111111100000000000000000000000000000000000000000000000000000000000000000144444444444444444444444444444444444444444444444444444444444444445555555555555555555555555555555555555555555555555555555555555555"
+    },
     {
       "type": "STATICCALL",
       "from": "0x00000000000000000000000000000000000000aa",
@@ -245,10 +267,11 @@ for the payer, and a `SENDER` frame that reverts:
 }
 ```
 
-The transaction carries two `SECP256K1` signatures, each with a 20-byte signer,
-an empty `msg`, and a 65-byte signature, so its intrinsic cost is `21809`. The
-frame limits are `[200000, 0]`, `[200000, 0]`, and `[100000, 50000]`. The
-reverted frame keeps no state gas and no refund, so the receipt `gasUsed` is
-`21809 + 56000`. Its receipt has `payer` `0x2222...2222` and
-`frameReceipts[2].status` `0`. The
+The transaction has no signature list. The proof frame carries the claim that
+`0x1111...1111` signed the signature hash, with an all-zero 32-byte `msg` that
+stands for that hash, and a 65-byte proof, so the intrinsic cost is `12532`.
+The frame limits are `[3100, 0]`, `[200000, 0]`, `[200000, 0]`, and
+`[100000, 50000]`. The reverted frame keeps no state gas and no refund, so the
+receipt `gasUsed` is `12532 + 3100 + 56000`. Its receipt has `payer`
+`0x2222...2222` and `frameReceipts[3].status` `0`. The
 root `error` message is not specified; `frame failed` is illustrative.
