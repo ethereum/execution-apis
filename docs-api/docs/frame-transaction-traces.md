@@ -99,10 +99,14 @@ Status and errors:
 - A frame that fails before it enters the EVM is still rendered from the
   transaction fields, with the error that ended it.
 - A frame that succeeds without entering the EVM is rendered from the
-  transaction fields with no `output` and no `calls`. A frame whose resolved
-  target has the empty code hash runs default code in every mode, so it does
-  not enter the EVM. This includes a `SENDER` or `DEFAULT` frame that calls an
-  address with no code. A `PROOF` frame that targets a protocol verifier is
+  transaction fields with no `output` and no `calls`. A frame runs default
+  code when its resolved target is neither a protocol verifier nor an active
+  precompile and either has the empty code hash or, for a frame that is not a
+  `PROOF` frame, is delegated to the default code. Such a frame does not enter
+  the EVM. This includes a `SENDER` or `DEFAULT` frame that calls an address
+  with no code. A frame that is not a `PROOF` frame and targets an active
+  precompile also runs without EVM code. A `PROOF` frame cannot succeed
+  through default code. A `PROOF` frame that targets a protocol verifier is
   evaluated natively and does not enter the EVM. A `PROOF` frame that targets
   a contract verifier enters the EVM like any other frame.
 - A frame that halts exceptionally after it enters the EVM, for example out of
@@ -164,7 +168,7 @@ frame index, not a position in code, its `cost` is the frame gas limit, its
 `ex.used` is `cost` minus the gas used by the frame, and its `sub` is the
 frame's own `vmTrace`. Its `op` is `STATICCALL` for a static frame and
 `CALL` otherwise, its `ex.push` is `[]`, and its `ex.mem` and `ex.store` are
-`null`. Its `pc` is not a code position, and its `ex.used` is
+`null`. Its `ex.used` is
 the frame's own unused execution gas rather than the root's remaining gas. A frame that did not enter the EVM,
 whether skipped, failed, or run as default code, has no operation.
 
@@ -235,7 +239,7 @@ frame that reverts:
       "to": "0x00000000000000000000000000000000000081a1",
       "gas": "0xc1c",
       "gasUsed": "0xc1c",
-      "input": "0x2020000000000000000000000000111111111111111111111111111111111111111100000000000000000000000000000000000000000000000000000000000000000144444444444444444444444444444444444444444444444444444444444444445555555555555555555555555555555555555555555555555555555555555555"
+      "input": "0x2020000000000000000000000000666666666666666666666666666666666666666600000000000000000000000000000000000000000000000000000000000000000144444444444444444444444444444444444444444444444444444444444444445555555555555555555555555555555555555555555555555555555555555555"
     },
     {
       "type": "STATICCALL",
@@ -268,8 +272,10 @@ frame that reverts:
 ```
 
 The transaction has no signature list. The proof frame carries the claim that
-`0x1111...1111` signed the signature hash, with an all-zero 32-byte `msg` that
+the owner `0x6666...6666` of the contract account `0x1111...1111` signed the
+signature hash, with an all-zero 32-byte `msg` that
 stands for that hash, and a 65-byte proof, so the intrinsic cost is `12532`.
+The sender `VERIFY` frame tests the claim with `HASCLAIM`.
 The frame limits are `[3100, 0]`, `[200000, 0]`, `[200000, 0]`, and
 `[100000, 50000]`. The reverted frame keeps no state gas and no refund, so the
 receipt `gasUsed` is `12532 + 3100 + 56000`. Its receipt has `payer`
