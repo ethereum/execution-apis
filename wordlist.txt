@@ -120,6 +120,7 @@ url
 UTF
 UX
 validator
+verifier
 VM
 wei
 withdrawalv

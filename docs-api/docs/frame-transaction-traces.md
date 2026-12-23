@@ -68,6 +68,11 @@ limit. Its `gasUsed` is the receipt `gasUsed`, which includes state gas and is
 taken after the refund and the calldata floor are applied. The root `gasUsed`
 can therefore be less than the sum of `calls[i].gasUsed`.
 
+The EIP-8037 gas fields that `callTracer` and the opcode tracer define for
+other transactions, such as `regularGasUsed`, `stateGasUsed`, `gasRefund` and
+`stateGasReservoir`, do not apply to frame transactions. Consumers read
+per-dimension gas from `frameReceipts[i]`.
+
 The root `calls` MUST have exactly one entry per entry of `tx.frames`, in frame
 order. `calls[i]` is frame `i`:
 
@@ -99,16 +104,16 @@ Status and errors:
 - A frame that fails before it enters the EVM is still rendered from the
   transaction fields, with the error that ended it.
 - A frame that succeeds without entering the EVM is rendered from the
-  transaction fields with no `output` and no `calls`. A frame runs default
-  code when its resolved target is neither a protocol verifier nor an active
+  transaction fields with no `output` and no `calls`. A frame runs default code
+  when its resolved target is neither a protocol verifier nor an active
   precompile and either has the empty code hash or, for a frame that is not a
   `PROOF` frame, is delegated to the default code. Such a frame does not enter
   the EVM. This includes a `SENDER` or `DEFAULT` frame that calls an address
   with no code. A frame that is not a `PROOF` frame and targets an active
-  precompile also runs without EVM code. A `PROOF` frame cannot succeed
-  through default code. A `PROOF` frame that targets a protocol verifier is
-  evaluated natively and does not enter the EVM. A `PROOF` frame that targets
-  a contract verifier enters the EVM like any other frame.
+  precompile also runs without EVM code. A `PROOF` frame cannot succeed through
+  default code. A `PROOF` frame that targets a protocol verifier is evaluated
+  natively and does not enter the EVM. A `PROOF` frame that targets a contract
+  verifier enters the EVM like any other frame.
 - A frame that halts exceptionally after it enters the EVM, for example out of
   gas, has `gasUsed` equal to its gas limit, because EIP-8141 consumes its
   entire execution gas pool.
@@ -145,8 +150,8 @@ The same tree is used in parity encoding:
   equal to its revert data.
 - A skipped frame, or a frame that fails before it enters the EVM, has its
   `action` and `error`, no `result`, and no subtraces, as for a call that fails
-  before it executes. A skipped frame has `error` `frame skipped`. This label extends
-  the `trace_*` failure labels for frame transactions only.
+  before it executes. A skipped frame has `error` `frame skipped`. This label
+  extends the `trace_*` failure labels for frame transactions only.
 - A frame that succeeds without entering the EVM has its `action` and
   `result`, with `result.output` `0x`, and no subtraces.
 - A frame that halts exceptionally after it enters the EVM, for example out of
@@ -166,11 +171,11 @@ In `vmTrace`, the root has `code` `0x` and one synthetic operation per frame
 that entered the EVM, in frame order. The `pc` of a synthetic operation is the
 frame index, not a position in code, its `cost` is the frame gas limit, its
 `ex.used` is `cost` minus the gas used by the frame, and its `sub` is the
-frame's own `vmTrace`. Its `op` is `STATICCALL` for a static frame and
-`CALL` otherwise, its `ex.push` is `[]`, and its `ex.mem` and `ex.store` are
-`null`. Its `ex.used` is
-the frame's own unused execution gas rather than the root's remaining gas. A frame that did not enter the EVM,
-whether skipped, failed, or run as default code, has no operation.
+frame's own `vmTrace`. Its `op` is `STATICCALL` for a static frame and `CALL`
+otherwise, its `ex.push` is `[]`, and its `ex.mem` and `ex.store` are `null`.
+Its `ex.used` is the frame's own unused execution gas rather than the root's
+remaining gas. A frame that did not enter the EVM, whether skipped, failed, or
+run as default code, has no operation.
 
 In `stateDiff`, the transaction is one unit: it includes the payer's fee debit,
 the beneficiary's fee credit, and the transaction's nonce consumption (the
@@ -182,10 +187,10 @@ transaction.
 With no named tracer, `structLogs` holds the steps of every frame that entered
 the EVM, in frame order. Each frame starts at `depth` `1`, as a top-level call
 does. A frame that did not enter the EVM, whether skipped, failed, or run as
-default code, adds no steps. `gas` is the receipt `gasUsed`, and `failed` is `true` if and only if the
-receipt `status` is `0`. `returnValue` is `0x`, because no single frame's
-return data is the transaction's.
-Consumers that need frame boundaries read them from `callTracer`.
+default code, adds no steps. `gas` is the receipt `gasUsed`, and `failed` is
+`true` if and only if the receipt `status` is `0`. `returnValue` is `0x`,
+because no single frame's return data is the transaction's. Consumers that need
+frame boundaries read them from `callTracer`.
 
 ## `prestateTracer`
 
@@ -273,11 +278,10 @@ frame that reverts:
 
 The transaction has no signature list. The proof frame carries the claim that
 the owner `0x6666...6666` of the contract account `0x1111...1111` signed the
-signature hash, with an all-zero 32-byte `msg` that
-stands for that hash, and a 65-byte proof, so the intrinsic cost is `12532`.
-The sender `VERIFY` frame tests the claim with `HASCLAIM`.
-The frame limits are `[3100, 0]`, `[200000, 0]`, `[200000, 0]`, and
-`[100000, 50000]`. The reverted frame keeps no state gas and no refund, so the
-receipt `gasUsed` is `12532 + 3100 + 56000`. Its receipt has `payer`
-`0x2222...2222` and `frameReceipts[3].status` `0`. The
-root `error` message is not specified; `frame failed` is illustrative.
+signature hash, with an all-zero 32-byte `msg` that stands for that hash, and a
+65-byte proof, so the intrinsic cost is `12532`. The sender `VERIFY` frame tests
+the claim with `HASCLAIM`. The frame limits are `[3100, 0]`, `[200000, 0]`,
+`[200000, 0]`, and `[100000, 50000]`. The reverted frame keeps no state gas and
+no refund, so the receipt `gasUsed` is `12532 + 3100 + 56000`. Its receipt has
+`payer` `0x2222...2222` and `frameReceipts[3].status` `0`. The root `error`
+message is not specified; `frame failed` is illustrative.
