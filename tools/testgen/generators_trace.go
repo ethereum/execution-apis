@@ -366,10 +366,11 @@ var TraceCall = MethodTests{
 			Name:  "trace-call-amsterdam-state-gas",
 			About: "reports execution gas and state gas separately for an Amsterdam storage write",
 			Run: func(ctx context.Context, t *T) error {
+				// Stay below the execution gas cap, which unsigned calls may lift.
 				args := map[string]any{
 					"to":    common.HexToAddress("0x7dcd17433742f4c0ca53122ab541d0ba67fc27df"),
 					"input": hexutil.Bytes{1},
-					"gas":   hexutil.Uint64(30_000_000),
+					"gas":   hexutil.Uint64(1_000_000),
 				}
 				head := hexutil.EncodeUint64(t.chain.Head().NumberU64())
 				_, err := traceCall(ctx, t, "trace_call", args, []string{"trace", "vmTrace"}, head)
