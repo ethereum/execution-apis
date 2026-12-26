@@ -3,6 +3,9 @@ Log:
   type: object
   required:
     - transactionHash
+    - address
+    - data
+    - topics
   additionalProperties: false
   properties:
     removed:

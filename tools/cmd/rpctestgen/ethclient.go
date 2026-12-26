@@ -8,17 +8,18 @@ import (
 	"net/http"
 	"os"
 	"regexp"
-	"strings"
 
+	"github.com/ethereum/execution-apis/tools/iofile"
 	"github.com/ethereum/go-ethereum/rpc"
 )
 
-// errorCodeRe matches the `"code":<int>` field inside a JSON-RPC error object.
-var errorCodeRe = regexp.MustCompile(`("error"\s*:\s*\{[^}]*?"code"\s*:\s*)-?\d+`)
+// errorCodeRe matches the code of a JSON-RPC error response.
+var errorCodeRe = regexp.MustCompile(`("error"\s*:\s*\{\s*"code"\s*:\s*)-?\d+`)
 
 type ethclientHandler struct {
 	rpc       *rpc.Client
-	logFile   *os.File
+	testFile  *os.File
+	testW     *iofile.Writer
 	transport *loggingRoundTrip
 }
 
@@ -32,16 +33,12 @@ func newEthclientHandler(addr string) (*ethclientHandler, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &ethclientHandler{
-		rpc:       rpcClient,
-		logFile:   nil,
-		transport: rt,
-	}, nil
+	return &ethclientHandler{rpc: rpcClient, transport: rt}, nil
 }
 
-func (l *ethclientHandler) RotateLog(filename string) error {
-	if l.logFile != nil {
-		if err := l.logFile.Close(); err != nil {
+func (l *ethclientHandler) NewTest(filename string) error {
+	if l.testFile != nil {
+		if err := l.testFile.Close(); err != nil {
 			return err
 		}
 	}
@@ -49,75 +46,39 @@ func (l *ethclientHandler) RotateLog(filename string) error {
 	if err != nil {
 		return err
 	}
-	l.logFile = f
-	l.transport.w = f
+	l.testFile = f
+	l.testW = iofile.NewWriter(f)
+	l.transport.w = l.testW
 	return nil
 }
 
-// WriteComment adds the given text as a comment to the current log file.
+// SetErrorCode makes the handler record the given code in error responses,
+// in place of the code returned by the client.
+func (l *ethclientHandler) SetErrorCode(code int) {
+	l.transport.errorCode = code
+}
+
+// WriteValidationScript appends a script section to the test file.
+func (l *ethclientHandler) WriteValidationScript(text string) error {
+	return l.testW.Script(text)
+}
+
+// WriteComment adds the given text as a comment to the test file.
 func (l *ethclientHandler) WriteComment(text string) error {
-	var b strings.Builder
-	for line := range strings.Lines(text) {
-		b.WriteString("//")
-		line = strings.TrimSpace(line)
-		if len(line) > 0 {
-			b.WriteString(" ")
-			b.WriteString(line)
-		}
-		b.WriteString("\n")
-	}
-	_, err := l.logFile.WriteString(b.String())
-	return err
+	return l.testW.Comment(text)
 }
 
 func (l *ethclientHandler) Close() {
-	if l.logFile != nil {
-		l.logFile.Close()
+	if l.testFile != nil {
+		l.testFile.Close()
 	}
-}
-
-// RewriteLastErrorCode substitutes the `code` digits in the last "<< " error
-// response of the current log file, so fixtures assert the spec-mandated code
-// regardless of what the reference client returned.
-func (l *ethclientHandler) RewriteLastErrorCode(code int) error {
-	if l.logFile == nil {
-		return fmt.Errorf("no log file open")
-	}
-	filename := l.logFile.Name()
-	if err := l.logFile.Close(); err != nil {
-		return err
-	}
-	l.logFile = nil
-	l.transport.w = nil
-
-	data, err := os.ReadFile(filename)
-	if err != nil {
-		return err
-	}
-	lines := strings.Split(string(data), "\n")
-	idx := -1
-	for i := len(lines) - 1; i >= 0; i-- {
-		if strings.HasPrefix(lines[i], "<< ") {
-			idx = i
-			break
-		}
-	}
-	if idx < 0 {
-		return fmt.Errorf("no response line found in %s", filename)
-	}
-	replacement := fmt.Sprintf("${1}%d", code)
-	rewritten := errorCodeRe.ReplaceAllString(lines[idx], replacement)
-	if rewritten == lines[idx] {
-		return fmt.Errorf("ExpectErrorCode set but no error.code field found in %s", filename)
-	}
-	lines[idx] = rewritten
-	return os.WriteFile(filename, []byte(strings.Join(lines, "\n")), 0644)
 }
 
 // loggingRoundTrip writes requests and responses to the test log.
 type loggingRoundTrip struct {
-	w     io.Writer
-	inner http.RoundTripper
+	w         *iofile.Writer
+	inner     http.RoundTripper
+	errorCode int // if non-zero, replaces the code of recorded errors
 }
 
 func (rt *loggingRoundTrip) RoundTrip(req *http.Request) (*http.Response, error) {
@@ -127,7 +88,7 @@ func (rt *loggingRoundTrip) RoundTrip(req *http.Request) (*http.Response, error)
 	if err != nil {
 		return nil, err
 	}
-	fmt.Fprintf(rt.w, ">> %s\n", bytes.TrimSpace(reqBytes))
+	rt.w.Send(string(reqBytes))
 	reqCopy := *req
 	reqCopy.Body = io.NopCloser(bytes.NewReader(reqBytes))
 
@@ -145,6 +106,10 @@ func (rt *loggingRoundTrip) RoundTrip(req *http.Request) (*http.Response, error)
 	}
 	respCopy := *resp
 	respCopy.Body = io.NopCloser(bytes.NewReader(respBytes))
-	fmt.Fprintf(rt.w, "<< %s\n", bytes.TrimSpace(respBytes))
+	recorded := string(respBytes)
+	if rt.errorCode != 0 {
+		recorded = errorCodeRe.ReplaceAllString(recorded, fmt.Sprintf("${1}%d", rt.errorCode))
+	}
+	rt.w.Receive(recorded)
 	return &respCopy, nil
 }

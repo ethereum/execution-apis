@@ -99,6 +99,7 @@ The list of error codes introduced by this specification can be found below.
 | -38003 | Invalid payload attributes | Payload attributes are invalid / inconsistent. |
 | -38004 | Too large request | Number of requested entities is too large. |
 | -38005 | Unsupported fork | Payload belongs to a fork that is not supported. |
+| -38006 | Too deep reorg | Reorg depth exceeds limitation. |
 
 Each error returns a `null` `data` value, except `-32000` which returns the `data` object with a `err` member that explains the error encountered.
 
@@ -127,6 +128,8 @@ $ curl https://localhost:8551 \
 Consensus Layer client software **MUST** wait for a specified `timeout` before aborting the call. In such an event, the Consensus Layer client software **SHOULD** retry the call when it is needed to keep progressing.
 
 Consensus Layer client software **MAY** wait for response longer than it is specified by the `timeout` parameter.
+
+Methods without a specified `timeout` are expected to be served immediately; Consensus Layer client software **MAY** abort such a call at its own discretion.
 
 ## Encoding
 

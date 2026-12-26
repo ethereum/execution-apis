@@ -1,13 +1,14 @@
 {
   "jsonrpc": "2.0",
-  "id": "fcu45",
-  "method": "engine_forkchoiceUpdatedV3",
+  "id": "fcu60",
+  "method": "engine_forkchoiceUpdatedV4",
   "params": [
     {
-      "headBlockHash": "0xe27a3e81bd7cfe2aec2cc9e832c73a17c93e7efcf659cf4b39883b96c48708c2",
-      "safeBlockHash": "0xe27a3e81bd7cfe2aec2cc9e832c73a17c93e7efcf659cf4b39883b96c48708c2",
-      "finalizedBlockHash": "0xe27a3e81bd7cfe2aec2cc9e832c73a17c93e7efcf659cf4b39883b96c48708c2"
+      "headBlockHash": "0x52bccfc9c4d4874b1898c0fbd0ae3b598a0edc7b94d9b796857dbbe1093c32e0",
+      "safeBlockHash": "0x52bccfc9c4d4874b1898c0fbd0ae3b598a0edc7b94d9b796857dbbe1093c32e0",
+      "finalizedBlockHash": "0x52bccfc9c4d4874b1898c0fbd0ae3b598a0edc7b94d9b796857dbbe1093c32e0"
     },
+    null,
     null
   ]
 }

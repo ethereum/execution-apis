@@ -19,18 +19,19 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-go@v6
+      - uses: actions/setup-go@v7
         with:
           go-version: ^1.26
+          cache-dependency-path: tools/go.sum
         id: go
 
       - name: Build the spec
         run: make build
 
       - name: Install Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: "24"
           cache: npm
@@ -39,15 +40,17 @@ jobs:
         run: npm ci
 
       - name: Build docs
-        run: npm run build:docs
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: npm run build:docs:ci:deploy
 
       - name: Upload artifact
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v5
         with:
           path: build
 
       - name: Upload openrpc spec
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: openrpc-spec
           path: |
@@ -63,27 +66,27 @@ jobs:
     steps:
       - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
 
-  deploy-spec:
+  deploy-spec-main:
     runs-on: ubuntu-latest
     needs: build
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Download openrpc spec
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: openrpc-spec
       - name: setup git config
         run: |
           git config user.name "GitHub Actions Bot"
           git config user.email "<>"
-      - name: Deploy assembled spec
+      - name: Deploy assembled spec (main, unstamped)
         run: |
-          git checkout -b assembled-spec
+          git checkout -b assembled-spec-main
           git add -f openrpc.json
           git add -f refs-openrpc.json
-          git commit -m "assemble openrpc.json"
-          git push -fu origin assembled-spec
+          git commit -m "assemble openrpc.json from main@${GITHUB_SHA::7}"
+          git push -fu origin assembled-spec-main
