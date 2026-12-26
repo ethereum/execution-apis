@@ -17,3 +17,5 @@ GasErrors:
       message: "Max fee per gas less than block base fee"
     - code: 809
       message: "Insufficient funds for gas * price + value"
+    - code: 810
+      message: "Tx gas limit exceeds per-transaction gas limit cap"
