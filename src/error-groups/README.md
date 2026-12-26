@@ -18,18 +18,21 @@ During spec generation, `tools/specgen` resolves those references into each meth
 - `Makefile` – passes `-error-groups 'src/error-groups'` to `tools/specgen`.
 
 ## Implemented methods
-Currently, only below methods import all the error groups via `$ref` and may include inline method-specific codes while still inheriting the standard set.
+Currently, only below methods import all the error groups via `$ref` and may include inline method-specific codes.
 - `eth_sendTransaction` in `src/eth/submit.yaml`
 - `eth_sendRawTransaction` in `src/eth/submit.yaml`
 ## Reserved ranges at a glance
 | Extension group | Reserved range | Source |
 | --- | --- | --- |
 | JSON-RPC standard | $-32768$ to $-32000$ | JSON-RPC 2.0 spec |
-| JSON-RPC non-standard | $-32099$ to $-32000$ | JSON-RPC 2.0 addendum |
 | Execution errors | $1$ to $199$ | `execution-errors.yaml` |
 | Gas errors | $800$ to $999$ | `gas-errors.yaml` |
 | TxPool errors | $1000$ to $1199$ | `txpool-errors.yaml` |
 | ZK execution errors | $2000$ to $2199$ | `zk-execution-errors.yaml` |
+
+The JSON-RPC standard codes can be returned by any method, so they are not declared as an error group.
+
+`eth_simulateV1` keeps its existing `-38xxx` codes until a V2 of the method is defined.
 
 ## Error data
 The `data` field of an error is machine-readable, so the spec defines its content.
@@ -42,7 +45,7 @@ For example, the `3` (execution reverted) error of `eth_call` and `eth_estimateG
 The Engine API defines its own error data in [common.md](../engine/common.md#errors).
 
 ## Extending the catalog
-1. Add or update a group file in `src/error-groups/` with `category`, `range`, and `errors`.
+1. Add or update a group file in `src/error-groups/` with `range` and `errors`.
 2. Keep codes within that group's declared range.
 3. Reference the group from a method with `$ref: '#/components/error-groups/<GroupName>'` in `error-groups`.
 4. Rebuild specs using `make build` (or run `./tools/specgen ...` with the same flags from `Makefile`).

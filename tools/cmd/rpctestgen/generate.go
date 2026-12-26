@@ -78,6 +78,8 @@ func runGenerator(ctx context.Context) error {
 				handler.WriteComment("speconly: client response is only checked for schema validity.")
 			}
 
+			handler.SetErrorCode(test.ExpectErrorCode)
+
 			// Fail test fill if request exceeds timeout.
 			ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 			defer cancel()

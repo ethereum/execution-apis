@@ -3,13 +3,18 @@ package main
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
+	"regexp"
 
 	"github.com/ethereum/execution-apis/tools/iofile"
 	"github.com/ethereum/go-ethereum/rpc"
 )
+
+// errorCodeRe matches the code of a JSON-RPC error response.
+var errorCodeRe = regexp.MustCompile(`("error"\s*:\s*\{\s*"code"\s*:\s*)-?\d+`)
 
 type ethclientHandler struct {
 	rpc       *rpc.Client
@@ -47,6 +52,12 @@ func (l *ethclientHandler) NewTest(filename string) error {
 	return nil
 }
 
+// SetErrorCode makes the handler record the given code in error responses,
+// in place of the code returned by the client.
+func (l *ethclientHandler) SetErrorCode(code int) {
+	l.transport.errorCode = code
+}
+
 // WriteValidationScript appends a script section to the test file.
 func (l *ethclientHandler) WriteValidationScript(text string) error {
 	return l.testW.Script(text)
@@ -65,8 +76,9 @@ func (l *ethclientHandler) Close() {
 
 // loggingRoundTrip writes requests and responses to the test log.
 type loggingRoundTrip struct {
-	w     *iofile.Writer
-	inner http.RoundTripper
+	w         *iofile.Writer
+	inner     http.RoundTripper
+	errorCode int // if non-zero, replaces the code of recorded errors
 }
 
 func (rt *loggingRoundTrip) RoundTrip(req *http.Request) (*http.Response, error) {
@@ -94,6 +106,10 @@ func (rt *loggingRoundTrip) RoundTrip(req *http.Request) (*http.Response, error)
 	}
 	respCopy := *resp
 	respCopy.Body = io.NopCloser(bytes.NewReader(respBytes))
-	rt.w.Receive(string(respBytes))
+	recorded := string(respBytes)
+	if rt.errorCode != 0 {
+		recorded = errorCodeRe.ReplaceAllString(recorded, fmt.Sprintf("${1}%d", rt.errorCode))
+	}
+	rt.w.Receive(recorded)
 	return &respCopy, nil
 }

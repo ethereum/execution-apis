@@ -1,0 +1,3 @@
+// sends a transaction with value exceeding sender balance
+>> {"jsonrpc":"2.0","id":1,"method":"eth_sendRawTransaction","params":["0xf8788083bc78d58261a894aa000000000000000000000000000000000000008fc097ce7bc90715b34b9f274876e803808718e5bb3abd109fa085ff81471695f76926d66b2aae89631ed7b82341df8ae036df4b759d76fede94a06eae84a865007cd2610b921c04f351d42adf2463dd9f2f35519a956aa2e738a9"]}
+<< {"jsonrpc":"2.0","id":1,"error":{"code":809,"message":"insufficient funds for gas * price + value: balance 1000000000000000000000000100000000002, tx cost 1000000000000000000000000408792525003, overshot 308792525001"}}

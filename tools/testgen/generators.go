@@ -14,6 +14,7 @@ import (
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/common/hexutil"
 	"github.com/ethereum/go-ethereum/core"
+	"github.com/ethereum/go-ethereum/core/txpool"
 	"github.com/ethereum/go-ethereum/core/types"
 	"github.com/ethereum/go-ethereum/core/vm"
 	"github.com/ethereum/go-ethereum/crypto"
@@ -77,6 +78,11 @@ type Test struct {
 	// the response matches the input. There is no need for a script on regular
 	// (SpecOnly==false) tests since their responses are compared literally.
 	ValidationScript string
+
+	// ExpectErrorCode, if non-zero, is written to the fixture in place of the error
+	// code returned by the client. It is used for errors where the reference client
+	// doesn't return the code defined by the spec yet.
+	ExpectErrorCode int
 
 	// Run performs the method invocations.
 	Run func(context.Context, *T) error
@@ -3127,6 +3133,19 @@ var EthGetBlockReceipts = MethodTests{
 	},
 }
 
+// expectRejection checks that the client rejected a transaction for the given reason.
+// Tests with ExpectErrorCode need this because the fixture doesn't contain the code
+// returned by the client.
+func expectRejection(err, reason error) error {
+	if err == nil {
+		return fmt.Errorf("transaction was accepted, expected error: %v", reason)
+	}
+	if !strings.Contains(err.Error(), reason.Error()) {
+		return fmt.Errorf("wrong error: %v, expected: %v", err, reason)
+	}
+	return nil
+}
+
 // EthSendRawTransaction stores a list of all tests against the method.
 var EthSendRawTransaction = MethodTests{
 	"eth_sendRawTransaction",
@@ -3228,6 +3247,106 @@ var EthSendRawTransaction = MethodTests{
 				return nil
 			},
 		},
+		// The error tests use senders 5, 6, 7 and 13, which no other test sends from.
+		// This way the result doesn't depend on the order in which tests are run.
+		{
+			// Sender 13 has a non-zero nonce at the chain head.
+			Name:            "send-nonce-too-low",
+			About:           "sends a transaction with a nonce below the sender's state nonce",
+			ExpectErrorCode: 1,
+			Run: func(ctx context.Context, t *T) error {
+				sender, _ := t.chain.GetSender(13)
+				head := t.chain.Head()
+				txdata := &types.LegacyTx{
+					Nonce:    0,
+					To:       &common.Address{0xaa},
+					Value:    big.NewInt(10),
+					Gas:      25000,
+					GasPrice: new(big.Int).Add(head.BaseFee(), big.NewInt(1)),
+				}
+				tx := t.chain.MustSignTx(sender, txdata)
+				err := t.eth.SendTransaction(ctx, tx)
+				return expectRejection(err, core.ErrNonceTooLow)
+			},
+		},
+		{
+			Name:            "send-intrinsic-gas-too-low",
+			About:           "sends a transaction with gas below the intrinsic minimum",
+			ExpectErrorCode: 800,
+			Run: func(ctx context.Context, t *T) error {
+				sender, nonce := t.chain.GetSender(5)
+				head := t.chain.Head()
+				txdata := &types.LegacyTx{
+					Nonce:    nonce,
+					To:       &common.Address{0xaa},
+					Value:    big.NewInt(10),
+					Gas:      1,
+					GasPrice: new(big.Int).Add(head.BaseFee(), big.NewInt(1)),
+				}
+				tx := t.chain.MustSignTx(sender, txdata)
+				err := t.eth.SendTransaction(ctx, tx)
+				return expectRejection(err, core.ErrIntrinsicGas)
+			},
+		},
+		{
+			Name:            "send-tx-gas-exceeds-block-limit",
+			About:           "sends a transaction with gasLimit exceeding the block gasLimit",
+			ExpectErrorCode: 803,
+			Run: func(ctx context.Context, t *T) error {
+				sender, nonce := t.chain.GetSender(5)
+				head := t.chain.Head()
+				txdata := &types.LegacyTx{
+					Nonce:    nonce,
+					To:       &common.Address{0xaa},
+					Value:    big.NewInt(10),
+					Gas:      head.GasLimit() + 1,
+					GasPrice: new(big.Int).Add(head.BaseFee(), big.NewInt(1)),
+				}
+				tx := t.chain.MustSignTx(sender, txdata)
+				err := t.eth.SendTransaction(ctx, tx)
+				return expectRejection(err, txpool.ErrGasLimit)
+			},
+		},
+		{
+			Name:            "send-insufficient-funds",
+			About:           "sends a transaction with value exceeding sender balance",
+			ExpectErrorCode: 809,
+			Run: func(ctx context.Context, t *T) error {
+				sender, nonce := t.chain.GetSender(5)
+				head := t.chain.Head()
+				balance := t.chain.Balance(sender)
+				txdata := &types.LegacyTx{
+					Nonce:    nonce,
+					To:       &common.Address{0xaa},
+					Value:    new(big.Int).Add(balance, big.NewInt(1)),
+					Gas:      25000,
+					GasPrice: new(big.Int).Add(head.BaseFee(), big.NewInt(1)),
+				}
+				tx := t.chain.MustSignTx(sender, txdata)
+				err := t.eth.SendTransaction(ctx, tx)
+				return expectRejection(err, core.ErrInsufficientFunds)
+			},
+		},
+		{
+			Name:            "send-tip-above-fee-cap",
+			About:           "sends a transaction with maxPriorityFeePerGas greater than maxFeePerGas",
+			ExpectErrorCode: 804,
+			Run: func(ctx context.Context, t *T) error {
+				sender, nonce := t.chain.GetSender(5)
+				feeCap := new(big.Int).Add(t.chain.Head().BaseFee(), big.NewInt(500))
+				txdata := &types.DynamicFeeTx{
+					Nonce:     nonce,
+					To:        &common.Address{0xaa},
+					Value:     big.NewInt(10),
+					Gas:       25000,
+					GasTipCap: new(big.Int).Add(feeCap, big.NewInt(1)),
+					GasFeeCap: feeCap,
+				}
+				tx := t.chain.MustSignTx(sender, txdata)
+				err := t.eth.SendTransaction(ctx, tx)
+				return expectRejection(err, core.ErrTipAboveFeeCap)
+			},
+		},
 		{
 			Name:  "send-blob-tx",
 			About: "sends a blob transaction",
@@ -3270,6 +3389,167 @@ var EthSendRawTransaction = MethodTests{
 				return nil
 			},
 		},
+		{
+			Name:            "send-already-known",
+			About:           "re-sends a transaction that is already in the pool",
+			ExpectErrorCode: 1000,
+			Run: func(ctx context.Context, t *T) error {
+				sender, nonce := t.chain.GetSender(6)
+				head := t.chain.Head()
+				txdata := &types.LegacyTx{
+					Nonce:    nonce,
+					To:       &common.Address{0xaa},
+					Value:    big.NewInt(10),
+					Gas:      25000,
+					GasPrice: new(big.Int).Add(head.BaseFee(), big.NewInt(1)),
+					Data:     common.FromHex("1111"),
+				}
+				tx := t.chain.MustSignTx(sender, txdata)
+				// Send first time (should succeed).
+				if err := t.eth.SendTransaction(ctx, tx); err != nil {
+					return err
+				}
+				// Send second time (should return already-known error).
+				err := t.eth.SendTransaction(ctx, tx)
+				return expectRejection(err, txpool.ErrAlreadyKnown)
+			},
+		},
+		{
+			Name:            "send-replacement-underpriced",
+			About:           "replaces a pending transaction with one that has a lower gas price",
+			ExpectErrorCode: 1002,
+			Run: func(ctx context.Context, t *T) error {
+				sender, nonce := t.chain.GetSender(7)
+				head := t.chain.Head()
+				gasPrice := new(big.Int).Add(head.BaseFee(), big.NewInt(500))
+				first := t.chain.MustSignTx(sender, &types.LegacyTx{
+					Nonce:    nonce,
+					To:       &common.Address{0xaa},
+					Value:    big.NewInt(10),
+					Gas:      25000,
+					GasPrice: gasPrice,
+					Data:     common.FromHex("2222"),
+				})
+				if err := t.eth.SendTransaction(ctx, first); err != nil {
+					return err
+				}
+				// Same nonce, lower gas price. The price is lowered, not kept equal, because
+				// hive runs some clients with a price bump of zero.
+				replacement := t.chain.MustSignTx(sender, &types.LegacyTx{
+					Nonce:    nonce,
+					To:       &common.Address{0xaa},
+					Value:    big.NewInt(20),
+					Gas:      25000,
+					GasPrice: new(big.Int).Sub(gasPrice, big.NewInt(1)),
+					Data:     common.FromHex("3333"),
+				})
+				err := t.eth.SendTransaction(ctx, replacement)
+				return expectRejection(err, txpool.ErrReplaceUnderpriced)
+			},
+		},
+		// Tier 2: needs client-launch flags hive doesn't yet expose.
+		// Each TODO(hive) block names the env var to add; uncomment as the
+		// corresponding ethereum/hive PR lands.
+		//
+		// {
+		// 	// TODO(hive): requires HIVE_MIN_GAS_PRICE > 0.
+		// 	// Flag mappings: geth --miner.gasprice, besu --min-gas-price,
+		// 	// nethermind --Blocks.MinGasPrice.
+		// 	Name:            "send-gas-price-below-min",
+		// 	About:           "sends a legacy transaction with gasPrice below the node's configured minimum",
+		// 	ExpectErrorCode: 802,
+		// 	Run: func(ctx context.Context, t *T) error {
+		// 		sender, nonce := t.chain.GetSender(0)
+		// 		txdata := &types.LegacyTx{
+		// 			Nonce:    nonce,
+		// 			To:       &common.Address{0xaa},
+		// 			Value:    big.NewInt(10),
+		// 			Gas:      25000,
+		// 			GasPrice: big.NewInt(0),
+		// 		}
+		// 		tx := t.chain.MustSignTx(sender, txdata)
+		// 		err := t.eth.SendTransaction(ctx, tx)
+		// 		if err == nil {
+		// 			return fmt.Errorf("expected error for gas-price-below-min transaction")
+		// 		}
+		// 		return nil
+		// 	},
+		// },
+		// {
+		// 	// TODO(hive): requires HIVE_RPC_TX_FEECAP to be set to a bounded
+		// 	// value (e.g. 1 ETH). Flag mappings: geth --rpc.txfeecap,
+		// 	// besu --rpc-tx-feecap. Nethermind has no equivalent — this test
+		// 	// may stay skipped there even after hive wiring.
+		// 	Name:            "send-tx-fee-cap-exceeded",
+		// 	About:           "sends a transaction whose total fee exceeds the node's configured RPC tx fee cap",
+		// 	ExpectErrorCode: 0, // TODO: add dedicated code in gas-errors.yaml
+		// 	Run: func(ctx context.Context, t *T) error {
+		// 		sender, nonce := t.chain.GetSender(0)
+		// 		txdata := &types.LegacyTx{
+		// 			Nonce:    nonce,
+		// 			To:       &common.Address{0xaa},
+		// 			Value:    big.NewInt(10),
+		// 			Gas:      1_000_000,
+		// 			GasPrice: big.NewInt(200_000_000_000_000), // 0.2 Gwei * 1M gas ≈ 200 GWei total; adjust with cap
+		// 		}
+		// 		tx := t.chain.MustSignTx(sender, txdata)
+		// 		err := t.eth.SendTransaction(ctx, tx)
+		// 		if err == nil {
+		// 			return fmt.Errorf("expected error for tx-fee-cap-exceeded transaction")
+		// 		}
+		// 		return nil
+		// 	},
+		// },
+		// {
+		// 	// TODO(hive): requires HIVE_MAX_TX_SIZE. Default limits differ
+		// 	// significantly across clients (geth 128KB, others vary).
+		// 	Name:            "send-oversized-data",
+		// 	About:           "sends a transaction whose payload exceeds the node's max tx size",
+		// 	ExpectErrorCode: 0, // TODO: add dedicated code (new group or extend txpool-errors.yaml)
+		// 	Run: func(ctx context.Context, t *T) error {
+		// 		sender, nonce := t.chain.GetSender(0)
+		// 		head := t.chain.Head()
+		// 		txdata := &types.LegacyTx{
+		// 			Nonce:    nonce,
+		// 			To:       &common.Address{0xaa},
+		// 			Value:    big.NewInt(0),
+		// 			Gas:      head.GasLimit(),
+		// 			GasPrice: new(big.Int).Add(head.BaseFee(), big.NewInt(1)),
+		// 			Data:     make([]byte, 1<<20), // 1 MiB
+		// 		}
+		// 		tx := t.chain.MustSignTx(sender, txdata)
+		// 		err := t.eth.SendTransaction(ctx, tx)
+		// 		if err == nil {
+		// 			return fmt.Errorf("expected error for oversized-data transaction")
+		// 		}
+		// 		return nil
+		// 	},
+		// },
+		// {
+		// 	// TODO(hive): requires a controlled base fee at chain head that is
+		// 	// above the test's GasFeeCap. Current chain has a low base fee;
+		// 	// test-chain regeneration with a higher base fee would be needed.
+		// 	Name:            "send-max-fee-below-base-fee",
+		// 	About:           "sends a dynamic-fee transaction whose maxFeePerGas is below the current block base fee",
+		// 	ExpectErrorCode: 806,
+		// 	Run: func(ctx context.Context, t *T) error {
+		// 		sender, nonce := t.chain.GetSender(0)
+		// 		txdata := &types.DynamicFeeTx{
+		// 			Nonce:     nonce,
+		// 			To:        &common.Address{0xaa},
+		// 			Value:     big.NewInt(10),
+		// 			Gas:       25000,
+		// 			GasTipCap: big.NewInt(1),
+		// 			GasFeeCap: big.NewInt(1), // lower than current base fee
+		// 		}
+		// 		tx := t.chain.MustSignTx(sender, txdata)
+		// 		err := t.eth.SendTransaction(ctx, tx)
+		// 		if err == nil {
+		// 			return fmt.Errorf("expected error for max-fee-below-base-fee transaction")
+		// 		}
+		// 		return nil
+		// 	},
+		// },
 	},
 }
 
