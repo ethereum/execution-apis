@@ -1448,6 +1448,72 @@ See https://github.com/ethereum/hive/tree/master/cmd/hivechain/contracts/callenv
 			},
 		},
 		{
+			Name:  "call-zero-max-fee",
+			About: "calls with a zero maxFeePerGas and no maxPriorityFeePerGas at a block with a non-zero base fee. The call runs with a gas price of zero.",
+			Run: func(ctx context.Context, t *T) error {
+				if t.chain.Head().BaseFee().Sign() == 0 {
+					return fmt.Errorf("the head block has a zero base fee")
+				}
+				sender, _ := t.chain.GetSender(0)
+				msg := map[string]any{
+					"from":         sender,
+					"to":           common.Address{0x01},
+					"maxFeePerGas": (*hexutil.Big)(common.Big0),
+				}
+				var result hexutil.Bytes
+				return t.rpc.CallContext(ctx, &result, "eth_call", msg, "latest")
+			},
+		},
+		{
+			Name:  "call-zero-gas-price",
+			About: "calls with a zero gasPrice at a block with a non-zero base fee. The call runs with a gas price of zero.",
+			Run: func(ctx context.Context, t *T) error {
+				if t.chain.Head().BaseFee().Sign() == 0 {
+					return fmt.Errorf("the head block has a zero base fee")
+				}
+				sender, _ := t.chain.GetSender(0)
+				msg := map[string]any{
+					"from":     sender,
+					"to":       common.Address{0x01},
+					"gasPrice": (*hexutil.Big)(common.Big0),
+				}
+				var result hexutil.Bytes
+				return t.rpc.CallContext(ctx, &result, "eth_call", msg, "latest")
+			},
+		},
+		{
+			Name:  "call-gas-price-blob-hashes",
+			About: "calls the callenv contract with gasPrice and blobVersionedHashes. The request is valid, and gasPrice is both maxFeePerGas and maxPriorityFeePerGas.",
+			Run: func(ctx context.Context, t *T) error {
+				sender, _ := t.chain.GetSender(0)
+				msg := map[string]any{
+					"from":                sender,
+					"to":                  t.chain.txinfo.CallEnvContract.Addr,
+					"gas":                 hexutil.Uint64(100000),
+					"gasPrice":            (*hexutil.Big)(t.chain.Head().BaseFee()),
+					"blobVersionedHashes": []common.Hash{{0x01}},
+				}
+				var result hexutil.Bytes
+				return t.rpc.CallContext(ctx, &result, "eth_call", msg, "latest")
+			},
+		},
+		{
+			Name:  "call-gas-price-authorization-list",
+			About: "calls the callenv contract with gasPrice and an authorization list. The request is valid, and gasPrice is both maxFeePerGas and maxPriorityFeePerGas.",
+			Run: func(ctx context.Context, t *T) error {
+				sender, _ := t.chain.GetSender(0)
+				msg := map[string]any{
+					"from":              sender,
+					"to":                t.chain.txinfo.CallEnvContract.Addr,
+					"gas":               hexutil.Uint64(100000),
+					"gasPrice":          (*hexutil.Big)(t.chain.Head().BaseFee()),
+					"authorizationList": []types.SetCodeAuthorization{{Address: common.Address{0x01}}},
+				}
+				var result hexutil.Bytes
+				return t.rpc.CallContext(ctx, &result, "eth_call", msg, "latest")
+			},
+		},
+		{
 			Name:  "call-type-access-list-before-berlin",
 			About: "calls with type 0x1 and no access list on a block before Berlin. The client ignores type, so the call runs as a legacy call.",
 			Run: func(ctx context.Context, t *T) error {
