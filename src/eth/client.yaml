@@ -93,7 +93,7 @@
               max: 9
               target: 6
             chainId: '0x1'
-            forkId: '0x3ff0e375'
+            forkId: '0xc376cf8b'
             precompiles:
               BLS12_G1ADD: '0x000000000000000000000000000000000000000b'
               BLS12_G1MSM: '0x000000000000000000000000000000000000000c'
