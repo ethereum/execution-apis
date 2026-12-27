@@ -795,7 +795,9 @@
     schema:
       type: array
       items:
-        $ref: '#/components/schemas/ExecutionPayloadBodyV1'
+        anyOf:
+          - $ref: '#/components/schemas/ExecutionPayloadBodyV1'
+          - type: 'null'
   errors:
     - code: -38004
       message: Too large request
@@ -852,7 +854,9 @@
     schema:
       type: array
       items:
-        $ref: '#/components/schemas/ExecutionPayloadBodyV1'
+        anyOf:
+          - $ref: '#/components/schemas/ExecutionPayloadBodyV1'
+          - type: 'null'
   errors:
     - code: -32602
       message: Invalid params
@@ -909,7 +913,9 @@
     schema:
       type: array
       items:
-        $ref: '#/components/schemas/ExecutionPayloadBodyV2'
+        anyOf:
+          - $ref: '#/components/schemas/ExecutionPayloadBodyV2'
+          - type: 'null'
   errors:
     - code: -38004
       message: Too large request
@@ -958,7 +964,9 @@
     schema:
       type: array
       items:
-        $ref: '#/components/schemas/ExecutionPayloadBodyV2'
+        anyOf:
+          - $ref: '#/components/schemas/ExecutionPayloadBodyV2'
+          - type: 'null'
   errors:
     - code: -32602
       message: Invalid params
