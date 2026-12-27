@@ -15,7 +15,9 @@
     schema:
       type: array
       items:
-        $ref: '#/components/schemas/BlobAndProofV1'
+        anyOf:
+          - $ref: '#/components/schemas/BlobAndProofV1'
+          - type: 'null'
   errors:
     - code: -38004
       message: Too large request
