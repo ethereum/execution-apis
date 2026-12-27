@@ -67,7 +67,10 @@
   description: Returns transaction base fee per gas and effective priority fee per gas for the requested/supported block range.
   params:
     - name: blockCount
-      description: Requested range of blocks. Clients will return less than the requested range if not all blocks are available.
+      description: >-
+        Requested range of blocks. Clients will return less than the requested
+        range if not all blocks are available. A `blockCount` of `0` is invalid,
+        and clients reject it with error code `-32602`.
       required: true
       schema:
         $ref: '#/components/schemas/uint'
@@ -147,6 +150,9 @@
               title: rewardPercentile
               description: A given percentile sample of effective priority fees per gas from a single block in ascending order, weighted by gas used. Zeroes are returned if the block is empty.
               $ref: '#/components/schemas/uint'
+  errors:
+    - code: -32602
+      message: Invalid params
   examples:
     - name: eth_feeHistory example
       params:
