@@ -59,7 +59,8 @@
     - name: Payload attributes
       required: false
       schema:
-        oneOf:
+        anyOf:
+          - $ref: '#/components/schemas/PayloadAttributesV1'
           - $ref: '#/components/schemas/PayloadAttributesV2'
           - type: 'null'
   result:
