@@ -176,13 +176,13 @@ Transaction4844UnsignedWithSidecar:
           title: Blob commitments.
           type: array
           items:
-            $ref: '#/components/schemas/bytes'
+            $ref: '#/components/schemas/bytes48'
         proofs:
           title: Blob proofs.
           description: Pre-PeerDAS this contains one KZG proof per blob (length == len(blobs)). Post-PeerDAS this contains cell proofs with length == 128 * len(blobs).
           type: array
           items:
-            $ref: '#/components/schemas/bytes'
+            $ref: '#/components/schemas/bytes48'
 AccessListEntry:
   title: Access list entry
   type: object
@@ -583,13 +583,13 @@ GenericTransaction:
       description: List of blob commitments as per EIP-4844.
       type: array
       items:
-        $ref: '#/components/schemas/bytes'
+        $ref: '#/components/schemas/bytes48'
     proofs:
       title: proofs
       description: List of blob proofs. Pre-PeerDAS this contains one KZG proof per blob (length == len(blobs)). Post-PeerDAS this contains cell proofs with length == 128 * len(blobs).
       type: array
       items:
-        $ref: '#/components/schemas/bytes'
+        $ref: '#/components/schemas/bytes48'
     chainId:
       title: chainId
       description: Chain ID that this transaction is valid on.
