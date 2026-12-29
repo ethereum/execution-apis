@@ -391,6 +391,10 @@
               - type: 'null'
         - type: 'null'
   description: |
+    Blob availability is independent of the requested cell indices. An available
+    blob can have no requested cells available, in which case its object contains
+    null cells and matching null proofs. See the method specification for the
+    definition of availability and treatment of legacy blob proofs.
   errors:
     - code: -38004
       message: Too large request
@@ -420,3 +424,16 @@
               - '0xae9b2667c9f319d225e4cd2d0ce2e0c7c21197593c351dd63013bf462e5746f04f15dab5916bc9b4c83945ddf5dac7f0'
               - null
           - null
+
+    - name: Available blob with no requested cells available
+      params:
+        - name: Blob versioned hashes
+          value:
+            - '0x0100000000000000000000000000000000000000000000000000000000000001'
+        - name: Cell indices bitarray
+          value: '0x00000000000000000000000000000001'
+      result:
+        name: List of requested blob cells and proofs
+        value:
+          - blob_cells: [null]
+            proofs: [null]
