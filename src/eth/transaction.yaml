@@ -6,6 +6,11 @@
     transaction, the result is that pending transaction. Otherwise, the
     result is null. The result never names a block that is not canonical,
     such as a block dropped by a chain reorganization.
+    When the lookup finds neither a canonical transaction nor a pending
+    transaction, the client MUST return error 4445 if its transaction index
+    is incomplete for the history it serves. Once that index is complete,
+    it MUST return error 4444 if pruned history prevents it from establishing
+    absence. It MUST return null only when neither condition applies.
   params:
     - name: Transaction hash
       required: true
@@ -18,6 +23,11 @@
         - $ref: '#/components/schemas/notFound'
         - $ref: '#/components/schemas/TransactionInfo'
         - $ref: '#/components/schemas/PendingTransactionInfo'
+  errors:
+    - code: 4444
+      message: Pruned history unavailable
+    - code: 4445
+      message: Transaction index incomplete
   examples:
     - name: eth_getTransactionByHash example
       params:
@@ -145,6 +155,10 @@
     the transaction pool holds the transaction. The result never names a
     block that is not canonical, such as a block dropped by a chain
     reorganization.
+    If no canonical receipt or pending transaction is found, the client MUST
+    return error 4445 while its transaction index is incomplete for the history
+    it serves. Once that index is complete, it MUST return error 4444 if pruned
+    history prevents it from establishing absence. Otherwise it returns null.
   params:
     - name: Transaction hash
       required: true
@@ -159,6 +173,8 @@
   errors:
     - code: 4444
       message: Pruned history unavailable
+    - code: 4445
+      message: Transaction index incomplete
   examples:
     - name: eth_getTransactionReceipt example
       params:
