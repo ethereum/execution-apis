@@ -42,7 +42,17 @@ After Amsterdam (EIP-7928) every block header carries a `blockAccessListHash`. A
 - The sender nonce is incremented and recorded as a nonce change whether or not `validation` is enabled. Disabled validation skips the nonce check, not the increment.
 - Blocks that the simulation inserts to fill a gap in block numbers are processed like every other block. Their block access list contains the system calls only.
 
-Everything else follows EIP-7928 without change.
+The EIP-7928 block access list item cap does not apply to simulated blocks,
+whether `validation` is true or false. A caller may override `gasLimit` below
+the value needed to describe even the system-call accesses of an empty block.
+The simulation MUST retain those accesses and compute `blockAccessListHash`
+from the complete list; it MUST NOT truncate the list to fit the overridden
+limit. `validation` controls transaction validation and does not make the
+simulated block a consensus-valid block. Implementations may still impose
+documented RPC resource limits on the request.
+
+Everything else follows EIP-7928 without change. In particular, the exemption
+does not change the item cap for a real block or an Engine API payload.
 
 ## Default values for transactions
 As eth_simulate is an extension to `eth_call` we want to enable the nice user experience that the user does not need to provide all required values for a transaction. We are assuming following defaults if the variable is not provided by the user:
