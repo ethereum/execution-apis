@@ -1,6 +1,6 @@
 FilterResults:
   title: Filter results
-  oneOf:
+  anyOf:
     - title: new block or transaction hashes
       type: array
       items:
