@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"math/big"
 	"slices"
 	"strings"
@@ -1058,6 +1059,52 @@ func getHeaderByNumber(ctx context.Context, t *T, block any) (*types.Header, err
 	return got, nil
 }
 
+// create2Factory is the genesis CREATE2 deployer: it runs salt || initcode and returns the new address.
+var create2Factory = common.HexToAddress("0x4e59b44847b379578588920ca78fbf26c0b4956c")
+
+// returnGasPriceCode is init code that returns GASPRICE as one 32-byte word.
+var returnGasPriceCode = []byte{
+	byte(vm.GASPRICE), byte(vm.PUSH0), byte(vm.MSTORE),
+	byte(vm.PUSH1), 0x20, byte(vm.PUSH0), byte(vm.RETURN),
+}
+
+// gasPriceCheckCode is init code that stops if GASPRICE equals price and reverts otherwise.
+func gasPriceCheckCode(price uint32) []byte {
+	return []byte{
+		byte(vm.GASPRICE),
+		byte(vm.PUSH4), byte(price >> 24), byte(price >> 16), byte(price >> 8), byte(price),
+		byte(vm.EQ),
+		byte(vm.PUSH1), 13,
+		byte(vm.JUMPI),
+		byte(vm.PUSH0), byte(vm.PUSH0), byte(vm.REVERT),
+		byte(vm.JUMPDEST),
+		byte(vm.STOP),
+	}
+}
+
+// gasPriceCheckCall is the create2Factory calldata that runs gasPriceCheckCode(price) with a zero salt.
+func gasPriceCheckCall(price uint32) hexutil.Bytes {
+	return append(make([]byte, 32), gasPriceCheckCode(price)...)
+}
+
+// checkGasPriceCheckAddress checks that result is the address create2Factory gives gasPriceCheckCode(price).
+func checkGasPriceCheckAddress(result []byte, price uint32) error {
+	want := crypto.CreateAddress2(create2Factory, common.Hash{}, crypto.Keccak256(gasPriceCheckCode(price)))
+	if !bytes.Equal(result, want.Bytes()) {
+		return fmt.Errorf("unexpected return value (got: %#x, want: %#x)", result, want)
+	}
+	return nil
+}
+
+// doubleBaseFee is twice the head base fee, so a client that drops the priority fee prices at the base fee instead.
+func doubleBaseFee(t *T) (uint32, error) {
+	price := new(big.Int).Lsh(t.chain.Head().BaseFee(), 1)
+	if price.Sign() == 0 || !price.IsUint64() || price.Uint64() > math.MaxUint32 {
+		return 0, fmt.Errorf("the head block base fee %v does not fit the gas price check", t.chain.Head().BaseFee())
+	}
+	return uint32(price.Uint64()), nil
+}
+
 // EthCall stores a list of all tests against the method.
 var EthCall = MethodTests{
 	"eth_call",
@@ -1449,7 +1496,7 @@ See https://github.com/ethereum/hive/tree/master/cmd/hivechain/contracts/callenv
 		},
 		{
 			Name:  "call-zero-max-fee",
-			About: "calls with a zero maxFeePerGas and no maxPriorityFeePerGas at a block with a non-zero base fee. The call runs with a gas price of zero.",
+			About: "runs init code that returns GASPRICE, with a zero maxFeePerGas and no maxPriorityFeePerGas at a block with a non-zero base fee. The call runs with a gas price of zero, so it returns zero.",
 			Run: func(ctx context.Context, t *T) error {
 				if t.chain.Head().BaseFee().Sign() == 0 {
 					return fmt.Errorf("the head block has a zero base fee")
@@ -1457,16 +1504,22 @@ See https://github.com/ethereum/hive/tree/master/cmd/hivechain/contracts/callenv
 				sender, _ := t.chain.GetSender(0)
 				msg := map[string]any{
 					"from":         sender,
-					"to":           common.Address{0x01},
+					"input":        hexutil.Bytes(returnGasPriceCode),
 					"maxFeePerGas": (*hexutil.Big)(common.Big0),
 				}
 				var result hexutil.Bytes
-				return t.rpc.CallContext(ctx, &result, "eth_call", msg, "latest")
+				if err := t.rpc.CallContext(ctx, &result, "eth_call", msg, "latest"); err != nil {
+					return err
+				}
+				if want := make([]byte, 32); !bytes.Equal(result, want) {
+					return fmt.Errorf("unexpected gas price (got: %#x, want: %#x)", result, want)
+				}
+				return nil
 			},
 		},
 		{
 			Name:  "call-zero-gas-price",
-			About: "calls with a zero gasPrice at a block with a non-zero base fee. The call runs with a gas price of zero.",
+			About: "runs init code that returns GASPRICE, with a zero gasPrice at a block with a non-zero base fee. The call runs with a gas price of zero, so it returns zero.",
 			Run: func(ctx context.Context, t *T) error {
 				if t.chain.Head().BaseFee().Sign() == 0 {
 					return fmt.Errorf("the head block has a zero base fee")
@@ -1474,43 +1527,65 @@ See https://github.com/ethereum/hive/tree/master/cmd/hivechain/contracts/callenv
 				sender, _ := t.chain.GetSender(0)
 				msg := map[string]any{
 					"from":     sender,
-					"to":       common.Address{0x01},
+					"input":    hexutil.Bytes(returnGasPriceCode),
 					"gasPrice": (*hexutil.Big)(common.Big0),
 				}
 				var result hexutil.Bytes
-				return t.rpc.CallContext(ctx, &result, "eth_call", msg, "latest")
+				if err := t.rpc.CallContext(ctx, &result, "eth_call", msg, "latest"); err != nil {
+					return err
+				}
+				if want := make([]byte, 32); !bytes.Equal(result, want) {
+					return fmt.Errorf("unexpected gas price (got: %#x, want: %#x)", result, want)
+				}
+				return nil
 			},
 		},
 		{
 			Name:  "call-gas-price-blob-hashes",
-			About: "calls the callenv contract with gasPrice and blobVersionedHashes. The request is valid, and gasPrice is both maxFeePerGas and maxPriorityFeePerGas.",
+			About: "calls the CREATE2 deployer with gasPrice (twice the base fee) and blobVersionedHashes. The init code reverts unless GASPRICE equals gasPrice, so the call returns the new address only if gasPrice is both maxFeePerGas and maxPriorityFeePerGas.",
 			Run: func(ctx context.Context, t *T) error {
+				price, err := doubleBaseFee(t)
+				if err != nil {
+					return err
+				}
 				sender, _ := t.chain.GetSender(0)
 				msg := map[string]any{
 					"from":                sender,
-					"to":                  t.chain.txinfo.CallEnvContract.Addr,
-					"gas":                 hexutil.Uint64(100000),
-					"gasPrice":            (*hexutil.Big)(t.chain.Head().BaseFee()),
+					"to":                  create2Factory,
+					"gas":                 hexutil.Uint64(500000),
+					"gasPrice":            hexutil.Uint64(price),
+					"input":               gasPriceCheckCall(price),
 					"blobVersionedHashes": []common.Hash{{0x01}},
 				}
 				var result hexutil.Bytes
-				return t.rpc.CallContext(ctx, &result, "eth_call", msg, "latest")
+				if err := t.rpc.CallContext(ctx, &result, "eth_call", msg, "latest"); err != nil {
+					return err
+				}
+				return checkGasPriceCheckAddress(result, price)
 			},
 		},
 		{
 			Name:  "call-gas-price-authorization-list",
-			About: "calls the callenv contract with gasPrice and an authorization list. The request is valid, and gasPrice is both maxFeePerGas and maxPriorityFeePerGas.",
+			About: "calls the CREATE2 deployer with gasPrice (twice the base fee) and an authorization list. The init code reverts unless GASPRICE equals gasPrice, so the call returns the new address only if gasPrice is both maxFeePerGas and maxPriorityFeePerGas.",
 			Run: func(ctx context.Context, t *T) error {
+				price, err := doubleBaseFee(t)
+				if err != nil {
+					return err
+				}
 				sender, _ := t.chain.GetSender(0)
 				msg := map[string]any{
 					"from":              sender,
-					"to":                t.chain.txinfo.CallEnvContract.Addr,
-					"gas":               hexutil.Uint64(100000),
-					"gasPrice":          (*hexutil.Big)(t.chain.Head().BaseFee()),
+					"to":                create2Factory,
+					"gas":               hexutil.Uint64(500000),
+					"gasPrice":          hexutil.Uint64(price),
+					"input":             gasPriceCheckCall(price),
 					"authorizationList": []types.SetCodeAuthorization{{Address: common.Address{0x01}}},
 				}
 				var result hexutil.Bytes
-				return t.rpc.CallContext(ctx, &result, "eth_call", msg, "latest")
+				if err := t.rpc.CallContext(ctx, &result, "eth_call", msg, "latest"); err != nil {
+					return err
+				}
+				return checkGasPriceCheckAddress(result, price)
 			},
 		},
 		{
@@ -1996,6 +2071,88 @@ The request must not fail merely because the sender cannot afford the client's f
 					return fmt.Errorf("expected blob tx to require more than base gas, got %d", gas)
 				}
 				return nil
+			},
+		},
+		{
+			Name:             "estimate-zero-max-fee",
+			About:            "estimates init code that reverts unless GASPRICE is zero, with a zero maxFeePerGas and no maxPriorityFeePerGas at a block with a non-zero base fee. The request runs with a gas price of zero, so the estimate succeeds.",
+			SpecOnly:         true, // EVM gas estimation is not required to be identical across clients
+			ValidationScript: estimateGasTestScript,
+			Run: func(ctx context.Context, t *T) error {
+				if t.chain.Head().BaseFee().Sign() == 0 {
+					return fmt.Errorf("the head block has a zero base fee")
+				}
+				sender, _ := t.chain.GetSender(0)
+				msg := map[string]any{
+					"from":         sender,
+					"input":        hexutil.Bytes(gasPriceCheckCode(0)),
+					"maxFeePerGas": (*hexutil.Big)(common.Big0),
+				}
+				var gas hexutil.Uint64
+				return t.rpc.CallContext(ctx, &gas, "eth_estimateGas", msg, "latest")
+			},
+		},
+		{
+			Name:             "estimate-zero-gas-price",
+			About:            "estimates init code that reverts unless GASPRICE is zero, with a zero gasPrice at a block with a non-zero base fee. The request runs with a gas price of zero, so the estimate succeeds.",
+			SpecOnly:         true, // EVM gas estimation is not required to be identical across clients
+			ValidationScript: estimateGasTestScript,
+			Run: func(ctx context.Context, t *T) error {
+				if t.chain.Head().BaseFee().Sign() == 0 {
+					return fmt.Errorf("the head block has a zero base fee")
+				}
+				sender, _ := t.chain.GetSender(0)
+				msg := map[string]any{
+					"from":     sender,
+					"input":    hexutil.Bytes(gasPriceCheckCode(0)),
+					"gasPrice": (*hexutil.Big)(common.Big0),
+				}
+				var gas hexutil.Uint64
+				return t.rpc.CallContext(ctx, &gas, "eth_estimateGas", msg, "latest")
+			},
+		},
+		{
+			Name:             "estimate-gas-price-blob-hashes",
+			About:            "estimates a call to the CREATE2 deployer with gasPrice (twice the base fee) and blobVersionedHashes. The init code reverts unless GASPRICE equals gasPrice, so the estimate succeeds only if gasPrice is both maxFeePerGas and maxPriorityFeePerGas.",
+			SpecOnly:         true, // EVM gas estimation is not required to be identical across clients
+			ValidationScript: estimateGasTestScript,
+			Run: func(ctx context.Context, t *T) error {
+				price, err := doubleBaseFee(t)
+				if err != nil {
+					return err
+				}
+				sender, _ := t.chain.GetSender(0)
+				msg := map[string]any{
+					"from":                sender,
+					"to":                  create2Factory,
+					"gasPrice":            hexutil.Uint64(price),
+					"input":               gasPriceCheckCall(price),
+					"blobVersionedHashes": []common.Hash{{0x01}},
+				}
+				var gas hexutil.Uint64
+				return t.rpc.CallContext(ctx, &gas, "eth_estimateGas", msg, "latest")
+			},
+		},
+		{
+			Name:             "estimate-gas-price-authorization-list",
+			About:            "estimates a call to the CREATE2 deployer with gasPrice (twice the base fee) and an authorization list. The init code reverts unless GASPRICE equals gasPrice, so the estimate succeeds only if gasPrice is both maxFeePerGas and maxPriorityFeePerGas.",
+			SpecOnly:         true, // EVM gas estimation is not required to be identical across clients
+			ValidationScript: estimateGasTestScript,
+			Run: func(ctx context.Context, t *T) error {
+				price, err := doubleBaseFee(t)
+				if err != nil {
+					return err
+				}
+				sender, _ := t.chain.GetSender(0)
+				msg := map[string]any{
+					"from":              sender,
+					"to":                create2Factory,
+					"gasPrice":          hexutil.Uint64(price),
+					"input":             gasPriceCheckCall(price),
+					"authorizationList": []types.SetCodeAuthorization{{Address: common.Address{0x01}}},
+				}
+				var gas hexutil.Uint64
+				return t.rpc.CallContext(ctx, &gas, "eth_estimateGas", msg, "latest")
 			},
 		},
 		{
