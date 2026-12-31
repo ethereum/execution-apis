@@ -78,7 +78,8 @@
         $ref: '#/components/schemas/BlockNumberOrTag'
     - name: rewardPercentiles
       description: >-
-        A monotonically increasing list of percentile values. For each block in
+        An empty list requests fee history without the `reward` field. Otherwise,
+        this is a strictly increasing list of percentile values. For each block in
         the requested range, the transactions are sorted in ascending order by
         effective tip per gas. For a block with transactions, let `G` be the sum
         of the gasUsed of the block's receipts. The threshold is `G * p / 100`,
@@ -137,7 +138,7 @@
             $ref: '#/components/schemas/ratio'
         reward:
           title: rewardArray
-          description: A two-dimensional array of effective priority fees per gas at the requested block percentiles.
+          description: A two-dimensional array of effective priority fees per gas at the requested block percentiles. This field is omitted when rewardPercentiles is empty.
           type: array
           items:
             title: rewardPercentile
