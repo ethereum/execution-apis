@@ -60,7 +60,11 @@
       required: false
       schema:
         anyOf:
-          - $ref: '#/components/schemas/PayloadAttributesV1'
+          - allOf:
+              - $ref: '#/components/schemas/PayloadAttributesV1'
+              - not:
+                  required:
+                    - withdrawals
           - $ref: '#/components/schemas/PayloadAttributesV2'
           - type: 'null'
   result:
