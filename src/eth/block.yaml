@@ -378,19 +378,13 @@
             storageChanges:
               - key: '0x0000000000000000000000000000000000000000000000000000000000000000'
                 changes:
-                  - index: '0x0'
-                    value: '0x0000000000000000000000000000000000000000000000000000000000000000'
                   - index: '0x1'
                     value: '0x0000000000000000000000000000000000000000000000000000000000000100'
             storageReads: []
             balanceChanges:
-              - index: '0x0'
-                value: '0x56bc75e2d63100000'
               - index: '0x1'
                 value: '0x56bc75e2d63000000'
             nonceChanges:
-              - index: '0x0'
-                value: '0x0'
               - index: '0x1'
                 value: '0x1'
             codeChanges: []
