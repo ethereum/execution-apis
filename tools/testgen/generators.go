@@ -3465,6 +3465,11 @@ var EthFeeHistory = MethodTests{
 				if err := t.rpc.CallContext(ctx, &result, "eth_feeHistory", params...); err == nil {
 					return fmt.Errorf("expected an error for non-increasing rewardPercentiles")
 				}
+				t.SetValidationScript(`
+					let r = messages[1].response;
+					if (r.error === undefined)
+						throw new Error("expected an error for non-increasing rewardPercentiles");
+				`)
 				return nil
 			},
 		},
