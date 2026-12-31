@@ -3753,6 +3753,24 @@ var EthGetLogs = MethodTests{
 			},
 		},
 		{
+			Name:  "no-matching-logs",
+			About: "returns an empty array when no logs match the address",
+			Run: func(ctx context.Context, t *T) error {
+				result, err := t.eth.FilterLogs(ctx, ethereum.FilterQuery{
+					FromBlock: big.NewInt(1),
+					ToBlock:   big.NewInt(3),
+					Addresses: []common.Address{{}},
+				})
+				if err != nil {
+					return err
+				}
+				if result == nil || len(result) != 0 {
+					return fmt.Errorf("expected an empty log array, got %#v", result)
+				}
+				return nil
+			},
+		},
+		{
 			Name:  "contract-addr",
 			About: "queries for logs from a specific contract across a range of blocks",
 			Run: func(ctx context.Context, t *T) error {
