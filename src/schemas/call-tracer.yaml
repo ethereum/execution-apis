@@ -206,6 +206,16 @@ CallTracerConfig:
       description: >-
         When true, logs emitted by each frame are collected into its logs
         array. Defaults to false.
+        This includes EIP-7708 ETH transfer logs when that EIP is active.
+        The transaction value transfer belongs to the root frame, before
+        execution logs, at position zero. CALL, CREATE and CREATE2 value
+        transfers belong to the callee frame before its code executes, at
+        position zero. A SELFDESTRUCT transfer belongs to the frame executing
+        that opcode; its position counts the subcalls created before the
+        synthetic SELFDESTRUCT frame, excluding that synthetic frame itself.
+        Reverted frames and their descendants do not contribute logs or consume
+        log indices. onlyTopCall keeps only root-frame logs and sets their
+        positions to zero; it does not move child-frame logs to the root.
       type: boolean
 
 CallTracerBlockEntry:

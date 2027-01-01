@@ -88,6 +88,7 @@ func TestTraceCompareScript(t *testing.T) {
 	entryFixture := loadInline(t, "entry", strings.Replace(entryTest, "%s", callBlockCompareScript, 1))
 	nested := loadFixture(t, "debug_traceTransaction/calltracer-nested-calls")
 	block := loadFixture(t, "debug_traceBlockByNumber/calltracer-block-with-log")
+	transfer := loadFixture(t, "debug_traceCall_transfer_logs/call-value")
 
 	for _, tc := range []struct {
 		name   string
@@ -96,6 +97,12 @@ func TestTraceCompareScript(t *testing.T) {
 		valid  bool
 	}{
 		{"unchanged frame", nested, func(map[string]any) {}, true},
+		{"unchanged transfer frame", transfer, func(map[string]any) {}, true},
+		{"transfer missing regularGasUsed", transfer, func(r map[string]any) { delete(call(r, 0), "regularGasUsed") }, false},
+		{"transfer missing stateGasUsed", transfer, func(r map[string]any) { delete(call(r, 0), "stateGasUsed") }, false},
+		{"transfer changed regularGasUsed", transfer, func(r map[string]any) { call(r, 0)["regularGasUsed"] = "0x1" }, false},
+		{"transfer changed stateGasUsed", transfer, func(r map[string]any) { call(r, 0)["stateGasUsed"] = "0x1" }, false},
+		{"transfer missing logs", transfer, func(r map[string]any) { delete(call(r, 0), "logs") }, false},
 		{"write-protection error text", nested, func(r map[string]any) { call(r, 3)["error"] = "write protection" }, true},
 		{"nested gasUsed", nested, func(r map[string]any) { call(r, 0)["gasUsed"] = "0x1" }, false},
 		{"REVERT error text", nested, func(r map[string]any) { call(r, 1)["error"] = "reverted" }, false},
