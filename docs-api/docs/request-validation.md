@@ -37,3 +37,38 @@ response for a correctly named method declared in the specification. Strict
 argument checking still rejects malformed requests; ordinary negative-fixture
 checking requires the appropriate error instead of treating invalid input as a
 fixture loading failure.
+
+## Hive rollout dependency
+
+The `rpc-compat` simulator builds its checker from the
+`github.com/ethereum/execution-apis/tools` version in
+`simulators/ethereum/rpc-compat/go.mod`. Selecting these fixtures with the
+Docker build's `branch` argument does **not** update that Go dependency.
+The older checker rejects unknown method names before it can validate their
+expected `-32601` responses.
+
+Before enabling `request_validation` in scheduled Hive runs, update that tools
+dependency to a revision containing this checker change, regenerate `go.sum`,
+and rebuild the simulator. Coordinate that update with the fixture merge;
+do not interpret results from the old checker as client conformance results.
+The v1/client agreement for the proposed request rules is a separate gate.
+
+For pre-merge testing, check out this branch locally and use an uncommitted
+`go.mod` replacement in Hive's `simulators/ethereum/rpc-compat` directory:
+
+```sh
+go mod edit -replace github.com/ethereum/execution-apis/tools=/absolute/path/to/execution-apis/tools
+go mod tidy
+go test ./...
+go build .
+```
+
+Use the same execution-apis checkout for the generated specification and
+fixtures. After merge, remove the replacement and pin the merged tools commit
+with `go get github.com/ethereum/execution-apis/tools@<merged-commit>`; commit
+the resulting module files in Hive. Rebuild the simulator image before rerunning.
+
+`TestRequestValidationFixturesThroughChecker` replays all 14 stored fixtures
+through the checker and their scripts. This verifies checker/fixture integration,
+not a live client run. Live Hive results must separately record the Hive commit,
+tools revision, fixture revision and each client revision.
