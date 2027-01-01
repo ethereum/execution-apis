@@ -284,6 +284,27 @@ returns a top-level `null`). Each request contains one versioned hash.
 | Cells 0 through 7 and their proofs | Empty selection | `[{"blob_cells":[],"proofs":[]}]` |
 | No cells or derivable cell proofs | Empty selection | `[null]` |
 
+For client verification of the pruning transition, keep both the versioned
+hash and the requested selection unchanged. Insert only cell 0 and its proof
+for blob A, with no full blob available to derive other cells. A request for
+cell 64 must first return `[{"blob_cells":[null],"proofs":[null]}]`. After
+removing the last serviceable cell and draining any cached copy, repeat the
+same request: it must return `[null]`, not a top-level `null`. A request for
+cell 0 before removal is a positive control that the blob was actually
+serviceable; after removal it must also return `[null]`.
+
+`TestGethBlobAvailabilityAfterLastCellRemoved` in `tools/spec` exercises this
+sequence through Geth's in-process JSON-RPC server, using the Geth revision
+pinned in `tools/go.mod`. It inserts a valid one-cell sidecar into the real
+pool and uses Geth's test-only pool `Clear` control to remove its stored data.
+This tests the response transition after storage eviction, not the timing of
+custody-set pruning or conformance of other clients. Run it after `make build`:
+
+```sh
+cd tools
+go test ./spec -run '^TestGethBlobAvailabilityAfterLastCellRemoved$' -count=1 -v
+```
+
 Pruning the last serviceable cell changes the blob's response from an object
 to `null`, unless cells and cell proofs remain derivable from a full blob.
 Duplicate hashes retain separate positions in the response. Null cells do
