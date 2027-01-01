@@ -125,6 +125,11 @@ This method follows the same specification as [`engine_newPayloadV4`](./prague.m
 
 3. Client software **MUST** return `{status: INVALID, latestValidHash: null, validationError: errorMessage | null}` if the `blockAccessList` field is not a valid RLP encoding of the block access list as defined in [EIP-7928](https://eips.ethereum.org/EIPS/eip-7928).
 
+4. Given the `blockAccessList`, client software **MUST** compute the block access list hash as defined in [EIP-7928](https://eips.ethereum.org/EIPS/eip-7928)
+and incorporate it, together with the `slotNumber` header field defined in [EIP-7843](https://eips.ethereum.org/EIPS/eip-7843), into the `blockHash` validation process.
+That is, if the block hash computed with these two header fields does not match the `blockHash` of the payload,
+the call **MUST** return `{status: INVALID, latestValidHash: null, validationError: errorMessage | null}`.
+
 ### engine_getPayloadV6
 
 This method is updated to return the new `ExecutionPayloadV4` structure.
