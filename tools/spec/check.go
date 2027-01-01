@@ -10,7 +10,7 @@ import (
 )
 
 type jsonrpcMessage struct {
-	Version string          `json:"jsonrpc,omitempty"`
+	Version json.RawMessage `json:"jsonrpc,omitempty"`
 	ID      json.RawMessage `json:"id,omitempty"`
 	Method  string          `json:"method,omitempty"`
 	Params  json.RawMessage `json:"params,omitempty"`
@@ -26,17 +26,19 @@ type jsonrpcError struct {
 
 // Checker processes RPC messages and validates them against the spec.
 type Checker struct {
-	spec      *Spec
-	calls     map[string]*methodSchema
-	history   map[string]struct{} // id of calls already performed
-	checkArgs bool
+	spec           *Spec
+	calls          map[string]*methodSchema
+	history        map[string]struct{} // id of calls already performed
+	checkArgs      bool
+	expectedErrors map[string]int64
 }
 
 func NewChecker(spec *Spec) *Checker {
 	return &Checker{
-		spec:    spec,
-		calls:   make(map[string]*methodSchema),
-		history: make(map[string]struct{}),
+		spec:           spec,
+		calls:          make(map[string]*methodSchema),
+		history:        make(map[string]struct{}),
+		expectedErrors: make(map[string]int64),
 	}
 }
 
@@ -69,8 +71,14 @@ func (c *Checker) Request(rawmsg json.RawMessage) error {
 		return fmt.Errorf("call with ID %s already in progress", msg.ID)
 	}
 	m, ok := c.spec.methods[msg.Method]
-	if !ok {
-		return fmt.Errorf("call with unknown method %s", msg.Method)
+	var expectedError int64
+	if !isJSONRPCVersion(msg.Version) {
+		expectedError = -32600
+	} else if !ok {
+		expectedError = -32601
+	}
+	if c.checkArgs && expectedError != 0 {
+		return fmt.Errorf("invalid request envelope or method: expected error %d", expectedError)
 	}
 	if c.checkArgs {
 		if err := c.checkArguments(m, arguments); err != nil {
@@ -79,6 +87,9 @@ func (c *Checker) Request(rawmsg json.RawMessage) error {
 	}
 	// Store the call to active call map.
 	c.calls[string(msg.ID)] = m
+	if expectedError != 0 {
+		c.expectedErrors[string(msg.ID)] = expectedError
+	}
 	return nil
 }
 
@@ -103,11 +114,30 @@ func (c *Checker) Response(rawmsg json.RawMessage) error {
 		return fmt.Errorf("invalid response message: no matching call for ID %s", msg.ID)
 	}
 	defer delete(c.calls, string(msg.ID))
+	defer delete(c.expectedErrors, string(msg.ID))
+	if expectedCode, negativeRequest := c.expectedErrors[string(msg.ID)]; negativeRequest {
+		if !isJSONRPCVersion(msg.Version) || msg.Error == nil || msg.Error.Code != expectedCode {
+			return fmt.Errorf("malformed request requires JSON-RPC 2.0 error %d", expectedCode)
+		}
+		var envelope map[string]json.RawMessage
+		if err := json.Unmarshal(rawmsg, &envelope); err != nil {
+			return err
+		}
+		if _, hasResult := envelope["result"]; hasResult {
+			return errors.New("error response must not contain result")
+		}
+		return nil
+	}
 	if msg.Error != nil {
 		return c.checkError(callmethod, msg.Error)
 	}
 	url := fmt.Sprintf("#/methods/%d/result/schema", callmethod.index)
 	return c.spec.Validate(url, msg.Result)
+}
+
+func isJSONRPCVersion(raw json.RawMessage) bool {
+	var version string
+	return json.Unmarshal(raw, &version) == nil && version == "2.0"
 }
 
 // UnansweredCalls returns the message IDs of all calls that haven't received a response.

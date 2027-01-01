@@ -68,6 +68,11 @@ type Test struct {
 	Name  string
 	About string
 
+	// RawRequest bypasses rpc.Client's valid envelope construction for negative tests.
+	// Exactly one of RawRequest and Run must be provided.
+	RawRequest    json.RawMessage
+	ExpectedError int
+
 	// If SpecOnly is true, the client response doesn't have to match exactly and is
 	// checked for spec validity only.
 	SpecOnly bool
@@ -84,6 +89,7 @@ type Test struct {
 
 // AllMethods is a slice of all JSON-RPC methods with tests.
 var AllMethods = []MethodTests{
+	RequestValidation,
 	EthBlockNumber,
 	EthGetBlockByNumber,
 	EthGetBlockByHash,

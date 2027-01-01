@@ -3,6 +3,8 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -61,6 +63,31 @@ func (l *ethclientHandler) Close() {
 	if l.testFile != nil {
 		l.testFile.Close()
 	}
+}
+
+func (l *ethclientHandler) SendRawRequest(ctx context.Context, url string, body json.RawMessage, expectedError int) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := (&http.Client{Transport: l.transport}).Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	var message struct {
+		Error *struct {
+			Code int `json:"code"`
+		} `json:"error"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&message); err != nil {
+		return err
+	}
+	if message.Error == nil || message.Error.Code != expectedError {
+		return fmt.Errorf("expected JSON-RPC error %d, got %+v", expectedError, message.Error)
+	}
+	return nil
 }
 
 // loggingRoundTrip writes requests and responses to the test log.
