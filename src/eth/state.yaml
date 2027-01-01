@@ -7,7 +7,7 @@
         $ref: '#/components/schemas/address'
     - name: Block
       required: false
-      description: "default: 'latest'. The state is the one after the block has been executed."
+      description: "default: 'latest'. The state is the one after the block has been executed. If the block is not found, EIP-1898 recommends `-32001: Resource not found`."
       schema:
         $ref: '#/components/schemas/BlockNumberOrTagOrHash'
   result:
@@ -39,7 +39,7 @@
         $ref: '#/components/schemas/bytesMax32'
     - name: Block
       required: false
-      description: "default: 'latest'. The state is the one after the block has been executed."
+      description: "default: 'latest'. The state is the one after the block has been executed. If the block is not found, EIP-1898 recommends `-32001: Resource not found`."
       schema:
         $ref: '#/components/schemas/BlockNumberOrTagOrHash'
   result:
@@ -119,7 +119,7 @@
         $ref: '#/components/schemas/address'
     - name: Block
       required: false
-      description: "default: 'latest'. The state is the one after the block has been executed."
+      description: "default: 'latest'. The state is the one after the block has been executed. If the block is not found, EIP-1898 recommends `-32001: Resource not found`."
       schema:
         $ref: '#/components/schemas/BlockNumberOrTagOrHash'
   result:
@@ -145,7 +145,7 @@
         $ref: '#/components/schemas/address'
     - name: Block
       required: false
-      description: "default: 'latest'. The state is the one after the block has been executed."
+      description: "default: 'latest'. The state is the one after the block has been executed. If the block is not found, EIP-1898 recommends `-32001: Resource not found`."
       schema:
         $ref: '#/components/schemas/BlockNumberOrTagOrHash'
   result:
@@ -192,7 +192,7 @@
           $ref: '#/components/schemas/bytesMax32'
     - name: Block
       required: false
-      description: "default: 'latest'. The state is the one after the block has been executed."
+      description: "default: 'latest'. The state is the one after the block has been executed. If the block is not found, EIP-1898 recommends `-32001: Resource not found`."
       schema:
         $ref: '#/components/schemas/BlockNumberOrTagOrHash'
   result:
