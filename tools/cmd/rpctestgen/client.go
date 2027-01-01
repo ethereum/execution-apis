@@ -107,6 +107,7 @@ func (g *gethClient) Start(ctx context.Context, verbose bool) error {
 			"--gcmode=archive",
 			"--nodiscover",
 			"--http",
+			"--rpc.gascap=50000000",
 			"--http.api=admin,eth,debug,net,txpool,testing",
 			fmt.Sprintf("--http.addr=%s", HOST),
 			fmt.Sprintf("--http.port=%s", PORT),
