@@ -111,6 +111,8 @@ var AllMethods = []MethodTests{
 	EthSyncing,
 	EthFeeHistory,
 	EthGetLogs,
+	EthNewFilter,
+	EthUninstallFilter,
 	DebugGetRawHeader,
 	DebugGetRawBlock,
 	DebugGetRawReceipts,
@@ -3975,6 +3977,48 @@ var EthGetLogs = MethodTests{
 				})
 				if err == nil {
 					return fmt.Errorf("expected error")
+				}
+				return nil
+			},
+		},
+	},
+}
+
+// EthNewFilter stores a list of all tests against the method.
+var EthNewFilter = MethodTests{
+	"eth_newFilter",
+	[]Test{
+		{
+			Name:  "newfilter-error-reversed-block-range",
+			About: "checks that an error is returned if `fromBlock` is larger than `toBlock`",
+			Run: func(ctx context.Context, t *T) error {
+				err := t.rpc.CallContext(ctx, nil, "eth_newFilter", map[string]string{
+					"fromBlock": hexutil.EncodeUint64(uint64(len(t.chain.blocks) - 5)),
+					"toBlock":   hexutil.EncodeUint64(uint64(len(t.chain.blocks) - 8)),
+				})
+				if err == nil {
+					return fmt.Errorf("expected error")
+				}
+				return nil
+			},
+		},
+	},
+}
+
+// EthUninstallFilter stores a list of all tests against the method.
+var EthUninstallFilter = MethodTests{
+	"eth_uninstallFilter",
+	[]Test{
+		{
+			Name:  "uninstall-unknown-filter",
+			About: "uninstalls a filter identifier that was never installed, expecting false",
+			Run: func(ctx context.Context, t *T) error {
+				var removed bool
+				if err := t.rpc.CallContext(ctx, &removed, "eth_uninstallFilter", "0x1"); err != nil {
+					return err
+				}
+				if removed {
+					return fmt.Errorf("expected false for an unknown filter")
 				}
 				return nil
 			},

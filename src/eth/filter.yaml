@@ -1,5 +1,9 @@
 - name: eth_newFilter
   summary: Install a log filter in the server, allowing for later polling. Registers client interest in logs matching the filter, and returns an identifier.
+  description: >-
+    If `fromBlock` and `toBlock` are both block numbers and `fromBlock` is
+    greater than `toBlock`, clients MUST return the `-32602: Invalid params`
+    error, as for `eth_getLogs`.
   params:
     - name: Filter
       schema:
@@ -49,6 +53,8 @@
         value: '0x1'
 - name: eth_uninstallFilter
   summary: Uninstalls a filter with given id.
+  description: >-
+    Returns `false` if no installed filter has the given identifier.
   params:
     - name: Filter identifier
       schema:
@@ -68,6 +74,16 @@
         value: true
 - name: eth_getFilterChanges
   summary: Polling method for the filter with the given ID (created using `eth_newFilter`). Returns an array of logs, block hashes, or transaction hashes since last poll, depending on the installed filter.
+  description: >-
+    The first poll returns the changes since the filter was installed. For a
+    log filter, if a block whose logs an earlier poll returned leaves the
+    canonical chain, clients MUST return those logs again in a later poll,
+    with `removed` set to `true`.
+
+
+    Clients MAY uninstall a filter that is not polled for a period of time.
+    If no installed filter has the given identifier, clients MUST return an
+    error.
   params:
     - name: Filter identifier
       schema:
@@ -109,6 +125,9 @@
               - '0x04474795f5b996ff80cb47c148d4c5ccdbe09ef27551820caa9c2f8ed149cce3'
 - name: eth_getFilterLogs
   summary: Returns an array of all logs matching the filter with the given ID (created using `eth_newFilter`).
+  description: >-
+    If no installed log filter has the given identifier, clients MUST return
+    an error.
   params:
     - name: Filter identifier
       schema:
