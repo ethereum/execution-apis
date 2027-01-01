@@ -10,6 +10,7 @@ This document specifies common definitions and requirements affecting Engine API
 - [Underlying protocol](#underlying-protocol)
   - [Authentication](#authentication)
 - [Versioning](#versioning)
+- [Fork time frames](#fork-time-frames)
 - [Message ordering](#message-ordering)
 - [Load-balancing and advanced configurations](#load-balancing-and-advanced-configurations)
 - [Errors](#errors)
@@ -63,6 +64,11 @@ The versioning of the Engine API is defined as follows:
   * a method behavior
   * a set of structure fields
 * The specification **MAY** reference a method or a structure without the version suffix e.g. `engine_newPayload`. These statements should be read as related to all versions of the referenced method or structure.
+
+## Fork time frames
+
+A `timestamp` falls within the time frame of a fork if it is greater than or equal to the activation timestamp of that fork
+and lower than the activation timestamp of the next fork. If the next fork has no activation timestamp, the time frame has no upper bound.
 
 ## Message ordering
 
