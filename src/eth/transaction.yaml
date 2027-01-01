@@ -1,16 +1,17 @@
 - name: eth_getTransactionByHash
   summary: Returns the information about a transaction requested by transaction hash.
   description: >-
-    If a block of the canonical chain includes the transaction, the result
-    names that block. Otherwise, if the transaction pool holds the
-    transaction, the result is that pending transaction. Otherwise, the
-    result is null. The result never names a block that is not canonical,
-    such as a block dropped by a chain reorganization.
-    When the lookup finds neither a canonical transaction nor a pending
-    transaction, the client MUST return error 4445 if its transaction index
-    is incomplete for the history it serves. Once that index is complete,
-    it MUST return error 4444 if pruned history prevents it from establishing
-    absence. It MUST return null only when neither condition applies.
+    Apply these rules in order. If a canonical inclusion is known, the client
+    MUST return the transaction naming that block when its data is available,
+    or error 4444 when that transaction data has been pruned, even while
+    unrelated history is indexing. If no canonical inclusion is known and the
+    transaction pool holds the transaction, the client MUST return that pending
+    transaction. Otherwise, it MUST return error 4445 if its transaction index
+    is incomplete for the history it serves; once that index is complete, it
+    MUST return error 4444 if pruned history prevents it from establishing
+    absence. It MUST return null only when the complete index and available
+    history establish absence. The result MUST NOT name a noncanonical block,
+    including one dropped by a chain reorganization.
   params:
     - name: Transaction hash
       required: true
@@ -150,15 +151,17 @@
 - name: eth_getTransactionReceipt
   summary: Returns the receipt of a transaction by transaction hash.
   description: >-
-    If a block of the canonical chain includes the transaction, the result
-    is its receipt in that block. Otherwise, the result is null, also when
-    the transaction pool holds the transaction. The result never names a
-    block that is not canonical, such as a block dropped by a chain
-    reorganization.
-    If no canonical receipt or pending transaction is found, the client MUST
-    return error 4445 while its transaction index is incomplete for the history
-    it serves. Once that index is complete, it MUST return error 4444 if pruned
-    history prevents it from establishing absence. Otherwise it returns null.
+    Apply these rules in order. If a canonical inclusion is known, the client
+    MUST return its receipt when available, or error 4444 when that receipt
+    has been pruned, even while unrelated history is indexing. If no canonical
+    inclusion is known and the transaction pool holds the transaction, the
+    client MUST return null because a pending transaction has no receipt.
+    Otherwise, it MUST return error 4445 if its transaction index is incomplete
+    for the history it serves; once that index is complete, it MUST return
+    error 4444 if pruned history prevents it from establishing absence.
+    Otherwise, it MUST return null only when the complete index and available
+    history establish absence. The result MUST NOT name a noncanonical block,
+    including one dropped by a chain reorganization.
   params:
     - name: Transaction hash
       required: true

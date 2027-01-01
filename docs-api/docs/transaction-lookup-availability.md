@@ -10,6 +10,7 @@ it does not establish whether the transaction was broadcast or executed.
 | Condition | `eth_getTransactionByHash` | `eth_getTransactionReceipt` |
 | --- | --- | --- |
 | Canonical record and requested data available | Canonical transaction | Canonical receipt |
+| Canonical inclusion known; requested data pruned, even while unrelated history is indexing | Error `4444` | Error `4444` |
 | No canonical record found; transaction in pool | Pending transaction | `null` |
 | No record found; served history's transaction index incomplete | Error `4445` | Error `4445` |
 | Index complete; relevant history unavailable due to pruning | Error `4444` | Error `4444` |
