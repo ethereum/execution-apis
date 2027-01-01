@@ -175,6 +175,8 @@ This method follows the same specification as [`engine_getPayloadBodiesByHashV1`
 
 2. Client software **MUST** set the `blockAccessList` field to `null` if the block access list has been pruned from storage.
 
+3. Client software **MUST** keep block access lists available via this method for at least `HISTORY_PRUNE_EPOCHS` (14299 epochs), as defined in [EIP-4444](https://eips.ethereum.org/EIPS/eip-4444) and required by [EIP-7928](https://eips.ethereum.org/EIPS/eip-7928).
+
 ### engine_getPayloadBodiesByRangeV2
 
 This method retrieves execution payload bodies including block access lists for a range of blocks.
@@ -199,6 +201,8 @@ This method follows the same specification as [`engine_getPayloadBodiesByRangeV1
 1. Client software **MUST** set the `blockAccessList` field to `null` for blocks that predate the Amsterdam fork activation.
 
 2. Client software **MUST** set the `blockAccessList` field to `null` if the block access list has been pruned from storage.
+
+3. Client software **MUST** keep block access lists available via this method for at least `HISTORY_PRUNE_EPOCHS` (14299 epochs), as defined in [EIP-4444](https://eips.ethereum.org/EIPS/eip-4444) and required by [EIP-7928](https://eips.ethereum.org/EIPS/eip-7928).
 
 ### engine_forkchoiceUpdatedV4
 
