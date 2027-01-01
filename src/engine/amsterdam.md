@@ -264,10 +264,51 @@ Consensus layer clients **MAY** use this method to fetch blob cells from the exe
 1. Given an array of blob versioned hashes and a cell indices bitarray, client software **MUST** respond with an array of `BlobCellsAndProofsV1` objects with matching versioned hashes, respecting the order of versioned hashes in the input array. Each `BlobCellsAndProofsV1` object contains only the cells at the indices specified by the bitarray and their corresponding KZG proofs.
 2. Given an array of blob versioned hashes and a cell indices bitarray, if client software has every one of the requested blobs, it **MUST** return an array of `BlobCellsAndProofsV1` objects whose order exactly matches the input array. The same `indices_bitarray` is applied to extract cells from each blob. For instance, if the request is `[A_versioned_hash, B_versioned_hash, C_versioned_hash]` with a specific `indices_bitarray`, and client software has `A`, `B` and `C` available, the response **MUST** be `[A_cells_and_proofs, B_cells_and_proofs, C_cells_and_proofs]`, where each object contains the cells at the indices specified by the bitarray.
 3. If one or more of the requested blobs are unavailable, the client **MUST** return an array of the same length and order, inserting `null` only at the positions of the missing blobs. For instance, if the request is `[A_versioned_hash, B_versioned_hash, C_versioned_hash]` and client software has data for blobs `A` and `C`, but doesn't have data for `B`, the response **MUST** be `[A_cells_and_proofs, null, C_cells_and_proofs]`. If all blobs are missing, the client software must return an array of matching length, filled with `null` at all positions.
-4. Within a `BlobCellsAndProofsV1` object, if specific cells are unavailable for an otherwise available blob, those cells **MUST** be set to `null` in the `blob_cells` array, and the corresponding entries in the `proofs` array **MUST** also be `null`.
+4. For this method, a blob is available if the client can serve at least one of its cells together with the corresponding cell proof, independently of `indices_bitarray`. A commitment, versioned hash, or legacy blob proof alone does not establish availability. A client that can derive cells and their cell proofs from a locally stored full blob **MUST** treat that blob as available. Within an available blob's `BlobCellsAndProofsV1` object, unavailable requested cells **MUST** be `null` in `blob_cells`, with `null` at the same positions in `proofs`. The object **MUST NOT** be replaced by `null` merely because none of the requested cells is available.
 5. Client software **MUST** support request sizes of at least 128 blob versioned hashes. The client **MUST** return `-38004: Too large request` error if the number of requested blobs is too large.
 6. Client software **MUST** return `null` if syncing or otherwise unable to generally serve blob pool data.
 7. Callers **MUST** consider that execution layer clients may prune old blobs from their pool, and will respond with `null` at the corresponding position if a blob has been pruned.
+
+#### Partial availability examples
+
+Availability is evaluated when the request is served. The following cases
+assume that the client can generally serve its blob pool (otherwise rule 6
+returns a top-level `null`). Each request contains one versioned hash.
+
+| Locally serviceable data | Requested cells | Result |
+| --- | --- | --- |
+| Cells 0 through 7 and their proofs | 64 through 71 | `[{"blob_cells":[null,null,null,null,null,null,null,null],"proofs":[null,null,null,null,null,null,null,null]}]` |
+| No cells or derivable cell proofs | 64 through 71 | `[null]` |
+| Only a commitment or legacy blob proof | 64 through 71 | `[null]` |
+| Full blob from which cells and cell proofs can be derived | 64 through 71 | One object containing the eight requested cells and proofs |
+| Cells 0 through 7 and their proofs | Empty selection | `[{"blob_cells":[],"proofs":[]}]` |
+| No cells or derivable cell proofs | Empty selection | `[null]` |
+
+For client verification of the pruning transition, keep both the versioned
+hash and the requested selection unchanged. Insert only cell 0 and its proof
+for blob A, with no full blob available to derive other cells. A request for
+cell 64 must first return `[{"blob_cells":[null],"proofs":[null]}]`. After
+removing the last serviceable cell and draining any cached copy, repeat the
+same request: it must return `[null]`, not a top-level `null`. A request for
+cell 0 before removal is a positive control that the blob was actually
+serviceable; after removal it must also return `[null]`.
+
+`TestGethBlobAvailabilityAfterLastCellRemoved` in `tools/spec` exercises this
+sequence through Geth's in-process JSON-RPC server, using the Geth revision
+pinned in `tools/go.mod`. It inserts a valid one-cell sidecar into the real
+pool and uses Geth's test-only pool `Clear` control to remove its stored data.
+This tests the response transition after storage eviction, not the timing of
+custody-set pruning or conformance of other clients. Run it after `make build`:
+
+```sh
+cd tools
+go test ./spec -run '^TestGethBlobAvailabilityAfterLastCellRemoved$' -count=1 -v
+```
+
+Pruning the last serviceable cell changes the blob's response from an object
+to `null`, unless cells and cell proofs remain derivable from a full blob.
+Duplicate hashes retain separate positions in the response. Null cells do
+not shorten either array.
 
 ### Update the methods of previous forks
 
