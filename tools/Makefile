@@ -13,6 +13,7 @@ clean:
 	rm -fr ../tests
 
 test:
+	$(MAKE) -C .. build
 	go test ./...
 
 lint:
