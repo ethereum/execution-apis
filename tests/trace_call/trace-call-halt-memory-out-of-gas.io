@@ -1,0 +1,3 @@
+// MLOAD at offset 0xffffffff runs out of gas expanding memory and reports cost 0
+>> {"jsonrpc":"2.0","id":1,"method":"trace_call","params":[{"gas":"0x186a0","input":"0x63ffffffff51"},["trace","vmTrace"],"0x38"]}
+<< {"jsonrpc":"2.0","id":1,"result":{"output":"0x","trace":[{"action":{"from":"0x0000000000000000000000000000000000000000","gas":"0xb736","init":"0x63ffffffff51","value":"0x0","creationMethod":"create"},"result":null,"error":"Out of gas","subtraces":0,"traceAddress":[],"type":"create"}],"stateDiff":null,"vmTrace":{"code":"0x63ffffffff51","ops":[{"pc":0,"cost":3,"ex":{"used":46899,"push":["0xffffffff"],"mem":null,"store":null},"sub":null,"op":"PUSH4"},{"pc":5,"cost":0,"ex":null,"sub":null,"op":"MLOAD"}]}}}
