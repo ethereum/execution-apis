@@ -306,9 +306,35 @@ var TraceFilter = MethodTests{
 	},
 }
 
+// traceCallHalt runs initcode directly so the fixture needs no state overrides.
+func traceCallHalt(name, about, code string, gas uint64) Test {
+	return Test{
+		Name:  "trace-call-halt-" + name,
+		About: about,
+		Run: func(ctx context.Context, t *T) error {
+			args := map[string]any{
+				"input": hexutil.Bytes(hexutil.MustDecode(code)),
+				"gas":   hexutil.Uint64(gas),
+			}
+			block := hexutil.Uint64(lastBlockBeforeAmsterdam(t.chain).NumberU64())
+			_, err := traceCall(ctx, t, "trace_call", args, []string{"trace", "vmTrace"}, block)
+			return err
+		},
+	}
+}
+
 var TraceCall = MethodTests{
 	"trace_call",
 	[]Test{
+		// One nonzero byte and one initcode word leave 1 gas for a 2-gas opcode.
+		traceCallHalt("out-of-gas", "CALLDATASIZE needs 2 gas with 1 left and reports cost 0",
+			"0x36", params.TxGasContractCreation+params.TxDataNonZeroGasEIP2028+params.InitCodeWordGas+1),
+		traceCallHalt("memory-out-of-gas", "MLOAD at offset 0xffffffff runs out of gas expanding memory and reports cost 0",
+			"0x63ffffffff51", 100_000),
+		traceCallHalt("sstore-sentry", "PUSH0 PUSH0 leaves 2296 gas for a no-op SSTORE that fails the sentry check and reports cost 0",
+			"0x5f5f55", params.TxGasContractCreation+3*params.TxDataNonZeroGasEIP2028+params.InitCodeWordGas+2300),
+		// trace-call-halt-jump-destination.io stays a standalone fixture until
+		// the pinned geth reports 0 instead of 8 for a JUMP to an invalid destination.
 		{
 			Name:  "trace-call-call-tree",
 			About: "simulates a mined call tree transaction as an unpriced call on its parent block",

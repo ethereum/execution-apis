@@ -458,14 +458,21 @@ that range is empty or the opcode has none (RETURN, REVERT, LOG, KECCAK256, CREA
 Parity, Erigon, Nethermind and Besu for MLOAD. The CALL-family range may be the full window (Parity,
 Erigon) or the copied prefix (Besu, revm-inspectors): both reconstruct memory exactly when applied
 as a write, and no known consumer distinguishes them. Consumers must not infer returned-data length
-from `mem`. `cost` is the total gas deducted from the caller when the operation starts, including
-gas made available to a child frame (the forwarded gas for the CALL family, excluding the value
-stipend, and the gas given to the child for the CREATE family, as for `action.gas`), also when the
-call or creation fails its balance or depth precheck and that gas is returned immediately. `ex.used`
-is the caller's remaining gas after the operation, including unused child gas returned. An operation
-that began executing and halted exceptionally has `ex: null` and `sub: null`; its `cost` is an
-implementation-defined non-negative integer, since where an interpreter detects the fault varies and
-a halted frame returns no gas.
+from `mem`.
+
+For a completed operation, `cost` is the gas deducted from the caller at the start of the operation.
+It includes gas made available to a child frame (the forwarded gas for the CALL family, excluding
+the value stipend, and the gas given to the child for the CREATE family, as for `action.gas`).
+This also applies when the call or creation fails its balance or depth precheck and that gas is
+returned immediately. `ex.used` is the caller's remaining gas after the operation, including
+unused child gas returned.
+
+An operation that begins executing and halts its own frame exceptionally MUST report `cost: 0`,
+`ex: null` and `sub: null`. As with the opcode tracer's `gasCost`, zero means no cost is reported
+for that step. The halt still consumes the frame's remaining execution gas. This rule applies
+whether the fault occurs during gas calculation or later, for example on an invalid jump.
+A completed `REVERT` and a `CALL` or `CREATE` that completes despite a child halt keep their
+normal costs and effects.
 
 Operations rejected before execution are omitted, and no synthetic STOP is added, so every `pc`
 lies inside `code`. `push` is the top k stack words after execution, deepest first, where k is the
