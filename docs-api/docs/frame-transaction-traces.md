@@ -8,11 +8,9 @@ top-level call, in frame order. The trace keeps one tree per transaction by
 putting every frame under one synthetic root call. Tooling that walks `calls`
 or `traceAddress` recursively therefore picks up all frames with no change.
 
-The per-frame fields of the receipt (`payer`, `frameReceipts`) are the source of
-truth for frame status, payer, and per-dimension gas. A trace repeats only the
-execution gas of each frame. A consumer joins frame `i` of the trace to
-`frameReceipts[i]` by index. `calls[i].gasUsed` is not `frameReceipts[i].gasUsed`,
-which also includes state gas.
+The receipt supplies the payer and the final outcome and gas of each frame.
+Join frame `i` to `frameReceipts[i]` by index. The receipt's frame `gasUsed`
+includes both dimensions. The call's `gasUsed` counts execution alone.
 
 ## Terms
 
@@ -24,19 +22,14 @@ which also includes state gas.
 - The gas used by a frame is its `gas_used.execution` in EIP-8141, as reported
   in `frameReceipts[i].executionGasUsed`. It does not change after the frame
   completes. The gas used by a `PROOF` frame is always its gas limit, because
-  EIP-8141 charges a proof frame its full `limits.execution`. State gas is
-  not part of a frame's trace gas; it stays in
-  `frameReceipts[i].stateGasUsed`. A frame's state gas is final only when the
-  transaction ends, because EIP-8141 lets a later frame reduce an earlier
-  frame's `gas_used.state`, and the `GAS` opcode never observes state gas.
-- Below the root, every gas quantity a tracer reports, including each call's
-  `gas` and `gasUsed`, each `vmTrace` operation's `cost` and `ex.used`, and
-  each `structLogs` step's `gas` and `gasCost`, MUST count execution gas only. State gas,
-  including the state part of a code deposit or of an account creation, is
-  drawn from the frame's state gas and appears in no call. State gas cannot
-  spill into `gas_left`, because EIP-8141 does not apply the EIP-8037
-  reservoir model within frame transactions, so a nested `gasUsed` never
-  includes state gas.
+  EIP-8141 charges a proof frame its full `limits.execution`. The final
+  `frameReceipts[i].stateGasUsed` can be lower than the amount observed at
+  frame exit because another frame can undo the charge.
+- Below the root, `gas` and `gasUsed` on calls, `cost` and `ex.used` in
+  `vmTrace`, and `gas` and `gasCost` in `structLogs` MUST count execution gas
+  only. State charges, including account creation and code deposit, draw
+  only on the current transaction frame's independent state budget, shared
+  by its nested calls. They cannot spill into `gas_left`.
 - The transaction gas limit is the maximum gas EIP-8141 lets the transaction
   use: the intrinsic cost plus every frame's `limits.execution` and
   `limits.state`, or the calldata floor plus
@@ -62,16 +55,17 @@ The root call frame of a frame transaction MUST be:
 | `input` | `0x` |
 | `gas` | the transaction gas limit |
 | `gasUsed` | the receipt `gasUsed` |
+| `regularGasUsed` | block execution gas before the storage refund |
+| `stateGasUsed` | sum of final `frameReceipts[i].stateGasUsed` |
+| `gasRefund` | capped storage refund before the calldata floor |
 
-The root does not count execution gas only. Its `gas` is the transaction gas
-limit. Its `gasUsed` is the receipt `gasUsed`, which includes state gas and is
-taken after the refund and the calldata floor are applied. The root `gasUsed`
-can therefore be less than the sum of `calls[i].gasUsed`.
-
-The EIP-8037 gas fields that `callTracer` and the opcode tracer define for
-other transactions, such as `regularGasUsed`, `stateGasUsed`, `gasRefund` and
-`stateGasReservoir`, do not apply to frame transactions. Consumers read
-per-dimension gas from `frameReceipts[i]`.
+Let `E` be the intrinsic gas plus the sum of frame execution gas,
+`S` the sum of final frame state gas, `F` the calldata floor and `R`
+the capped refund (before applying the floor) in [EIP-8141 settlement](https://eips.ethereum.org/EIPS/eip-8141#transaction-settlement).
+The root MUST report `regularGasUsed = max(E, F)`, `stateGasUsed = S`,
+`gasRefund = R` and `gasUsed = max(E - R, F) + S`. The floor applies to
+execution alone. Report the refund even if the floor absorbs it. The
+root `gasUsed` can be less than the sum of the frame `gasUsed` values.
 
 The root `calls` MUST have exactly one entry per entry of `tx.frames`, in frame
 order. `calls[i]` is frame `i`:
@@ -84,7 +78,17 @@ order. `calls[i]` is frame `i`:
 | `value` | `frame.value`, omitted for a static frame |
 | `input` | `frame.data` |
 | `gas` | the gas limit of the frame |
-| `gasUsed` | the gas used by the frame |
+| `gasUsed` | `frameReceipts[i].executionGasUsed` |
+| `regularGasUsed` | the same quantity as `gasUsed` |
+| `stateGasUsed` | final `frameReceipts[i].stateGasUsed` |
+
+These gas fields MUST be present even when zero. Use hex quantities.
+Every non-root call MUST omit `gasRefund`. Calls nested inside a transaction frame
+MUST omit `regularGasUsed` and `stateGasUsed`. The entire tree MUST omit
+`stateGasReservoir`. A frame's state limit is available in the transaction.
+A frame that succeeds and is later rolled back keeps its execution gas
+and reports zero state gas. For a simulated execution, use the same
+settled values the execution would produce in a receipt.
 
 The `input` of a `PROOF` frame is its `frame.data`, the claim and the proof.
 
@@ -235,6 +239,9 @@ frame that reverts:
   "value": "0x0",
   "gas": "0x8a180",
   "gasUsed": "0x117d0",
+  "regularGasUsed": "0x117d0",
+  "stateGasUsed": "0x0",
+  "gasRefund": "0x0",
   "input": "0x",
   "error": "frame failed",
   "calls": [
@@ -244,6 +251,8 @@ frame that reverts:
       "to": "0x00000000000000000000000000000000000081a1",
       "gas": "0xc1c",
       "gasUsed": "0xc1c",
+      "regularGasUsed": "0xc1c",
+      "stateGasUsed": "0x0",
       "input": "0x2020000000000000000000000000666666666666666666666666666666666666666600000000000000000000000000000000000000000000000000000000000000000144444444444444444444444444444444444444444444444444444444444444445555555555555555555555555555555555555555555555555555555555555555"
     },
     {
@@ -252,6 +261,8 @@ frame that reverts:
       "to": "0x1111111111111111111111111111111111111111",
       "gas": "0x30d40",
       "gasUsed": "0x5208",
+      "regularGasUsed": "0x5208",
+      "stateGasUsed": "0x0",
       "input": "0x"
     },
     {
@@ -260,6 +271,8 @@ frame that reverts:
       "to": "0x2222222222222222222222222222222222222222",
       "gas": "0x30d40",
       "gasUsed": "0x61a8",
+      "regularGasUsed": "0x61a8",
+      "stateGasUsed": "0x0",
       "input": "0x"
     },
     {
@@ -269,6 +282,8 @@ frame that reverts:
       "value": "0x0",
       "gas": "0x186a0",
       "gasUsed": "0x2710",
+      "regularGasUsed": "0x2710",
+      "stateGasUsed": "0x0",
       "input": "0xa9059cbb",
       "error": "execution reverted"
     }
@@ -285,3 +300,56 @@ the claim with `HASCLAIM`. The frame limits are `[3100, 0]`, `[200000, 0]`,
 no refund, so the receipt `gasUsed` is `12532 + 3100 + 56000`. Its receipt has
 `payer` `0x2222...2222` and `frameReceipts[3].status` `0`. The root `error`
 message is not specified; `frame failed` is illustrative.
+
+### A frame that creates an account
+
+Consider three frames with empty data and execution limits of 200,000
+each. A `VERIFY` frame approves execution and payment, a `SENDER` frame
+transfers 7 wei to a new account and a `DEFAULT` frame calls a contract.
+Their state limits are 0, 200,000 and 200,000. With no storage refund,
+the gas fields are as follows.
+
+| call | `gas` | `gasUsed` | `regularGasUsed` | `stateGasUsed` | `gasRefund` |
+|---|---|---|---|---|---|
+| root | `0xf8269` | `0x333fa` | `0x66ca` | `0x2cd30` | `0x0` |
+| `calls[0]` | `0x30d40` | `0x6d` | `0x6d` | `0x0` | absent |
+| `calls[1]` | `0x30d40` | `0xbb8` | `0xbb8` | `0x2cd30` | absent |
+| `calls[2]` | `0x30d40` | `0x1a7c` | `0x1a7c` | `0x0` | absent |
+
+The intrinsic cost is 16,425. Adding the three execution amounts gives
+26,314, above the floor of 22,440. The transfer's receipt has
+`gasUsed = 0x2d8e8`, including 183,600 state gas. That state gas is
+already included in the root's `gasUsed`.
+
+### A later frame clears a slot
+
+If a nested call in one frame writes a fresh slot and a later frame
+clears it, both frames report `stateGasUsed` of `0x0` for this pair of
+operations. If the clearing frame reverts, the writer keeps the charge.
+A nested call never reports a final state amount.
+
+### A batch that reverts and skips a frame
+
+A successful `VERIFY` is followed by two `SENDER` frames in one batch
+and a separate successful `DEFAULT` frame. The first `SENDER` reverts.
+All data is empty and all values are zero. Execution limits are 200,000
+each and state limits are 0, 200,000, 200,000 and 200,000.
+
+| frame | status | `gasUsed` and `regularGasUsed` | `stateGasUsed` | `error` |
+|---|---|---|---|---|
+| 0 | `0x1` | `0x6d` | `0x0` | absent |
+| 1 | `0x0` | `0xbc1` | `0x0` | `execution reverted` |
+| 2 | `0x2` | `0x0` | `0x0` | `frame skipped` |
+| 3 | `0x1` | `0x1a7c` | `0x0` | absent |
+
+The skipped frame keeps `gas = 0x30d40`. It has no children. The root
+has an error and `gas = 0x158754`. Its execution cost including intrinsic
+gas is 20,798. The floor raises both `regularGasUsed` and `gasUsed` to
+26,920 (`0x6928`). Its `stateGasUsed` and `gasRefund` are both `0x0`.
+
+### The floor absorbs part of a refund
+
+As a settlement example, take `E = 31000`, `S = 97920`, `F = 30000`
+and a storage refund counter of 4800. The cap allows the full 4800.
+The root reports `regularGasUsed = 0x7918`, `stateGasUsed = 0x17e80`,
+`gasRefund = 0x12c0` and `gasUsed = 0x1f3b0`. The payer saves 1000 gas.
